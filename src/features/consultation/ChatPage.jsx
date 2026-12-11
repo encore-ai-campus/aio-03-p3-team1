@@ -287,7 +287,7 @@ export default function ChatPage({
                   </div>
                 ))
               ) : (
-                <p style={{ fontSize: 14, color: '#b49b85' }}>
+                <p style={{ fontSize: 14, color: '#8595b4' }}>
                   상담을 시작하면 확인한 조건을 여기에 모아드릴게요.
                 </p>
               )}

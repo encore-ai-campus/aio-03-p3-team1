@@ -1,4 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { paths } from './routes.js'
+import PublicLayout, { NotFoundPage } from './layouts/PublicLayout.jsx'
+import UserLayout from './layouts/UserLayout.jsx'
+import AdminLayout, { AdminPending } from './layouts/AdminLayout.jsx'
+import DemoSwitcher from './layouts/DemoSwitcher.jsx'
+import LoginPage from '../features/auth/LoginPage.jsx'
 import Header from '../features/landing/Header.jsx'
 import Footer from '../features/landing/Footer.jsx'
 import HomePage from '../features/landing/HomePage.jsx'
@@ -40,8 +47,15 @@ function browserStorage() {
   }
 }
 
+function scrollBehavior() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'instant'
+    : 'smooth'
+}
+
 export default function App() {
-  const [view, setView] = useState('home')
+  const location = useLocation()
+  const routerNavigate = useNavigate()
   const [kind, setKind] = useState('personal')
   const [mode, setMode] = useState('normal')
   const [filters, setFilters] = useState(initialFilters)
@@ -54,7 +68,6 @@ export default function App() {
   const [infoKey, setInfoKey] = useState(null)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
-  const section = useRef(null)
   const item = byId[detailId]
 
   useEffect(() => {
@@ -63,19 +76,16 @@ export default function App() {
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
+  // 주소가 바뀔 때마다: #섹션이 있으면 그 위치로, 없으면 페이지 맨 위로 이동
   useEffect(() => {
-    if (view !== 'home' || !section.current) return
-    const id = section.current
-    section.current = null
+    const id = location.hash.slice(1)
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(id)?.scrollIntoView({
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'instant'
-          : 'smooth',
-      })
+      const target = id && document.getElementById(id)
+      if (target) target.scrollIntoView({ behavior: scrollBehavior() })
+      else window.scrollTo({ top: 0, behavior: 'instant' })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [view])
+  }, [location.key, location.hash])
 
   function showToast(message) {
     setToast(message)
@@ -83,23 +93,18 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(''), 3000)
   }
 
+  // 기존 컴포넌트가 쓰는 화면 이름(view)을 URL로 바꿔 이동한다.
+  // 같은 주소로 다시 이동할 때는 방문 기록을 쌓지 않는다.
   function navigate(nextView) {
-    section.current = null
-    setView(nextView)
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    const to = paths[nextView] ?? nextView
+    routerNavigate(to, { replace: to === location.pathname })
   }
 
   function scrollToSection(id) {
-    if (view === 'home') {
-      document.getElementById(id)?.scrollIntoView({
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'instant'
-          : 'smooth',
-      })
-      return
-    }
-    section.current = id
-    setView('home')
+    routerNavigate(
+      { pathname: paths.home, hash: id },
+      { replace: location.pathname === paths.home },
+    )
   }
 
   const chat = useConsultation({
@@ -195,79 +200,152 @@ export default function App() {
     )
   }
 
+  const publicHeader = (
+    <Header
+      items={[
+        ['how', '서비스 소개'],
+        ['recommended', '혜택 둘러보기'],
+        ['faq', '자주 묻는 질문'],
+      ].map(([id, label]) => ({
+        key: id,
+        label,
+        onClick: () => scrollToSection(id),
+      }))}
+      onHome={() => navigate('home')}
+      onLogin={() => navigate('login')}
+      onStart={() => navigate('chat')}
+    />
+  )
+  const userHeader = (
+    <Header
+      items={[
+        ['chat', 'AI 맞춤상담'],
+        ['explore', '혜택 탐색'],
+        ['saved', '저장한 혜택', savedData.saved.length],
+        ['plan', '신청 준비 일정'],
+      ].map(([view, label, badge]) => ({
+        key: view,
+        label,
+        badge,
+        active: location.pathname === paths[view],
+        onClick: () => navigate(view),
+      }))}
+      onHome={() => navigate('home')}
+      onStart={() => navigate('chat')}
+    />
+  )
+  const footer = (
+    <Footer
+      onNavigate={navigate}
+      onScroll={scrollToSection}
+      onInfo={setInfoKey}
+    />
+  )
+
   return (
     <>
       <SvgSprite />
-      <Header
-        view={view}
-        savedCount={savedData.saved.length}
-        onNavigate={navigate}
-        onScroll={scrollToSection}
-      />
-      <main id="main">
-        {view === 'home' && (
-          <HomePage
-            onNavigate={navigate}
-            onScroll={scrollToSection}
-            onSample={chat.start}
-            onCategory={onCategory}
-            onDetail={setDetailId}
-          >
-            {homeBenefits.map((id) => renderCard(byId[id]))}
-          </HomePage>
-        )}
-        {view === 'explore' && (
-          <ExplorePage
-            kind={kind}
-            setKind={setKind}
-            filters={filters}
-            setFilters={setFilters}
-            mode={mode}
-            onMode={changeMode}
-            profile={profile}
-            savedData={savedData}
-            onSave={saveBenefit}
-            onPlan={planBenefit}
-            onDetail={setDetailId}
-            onProfile={openProfile}
-            onReset={resetDemo}
-            onToast={showToast}
-            onChat={() => navigate('chat')}
+      <DemoSwitcher />
+      <Routes>
+        <Route path="login" element={<LoginPage />} />
+        <Route
+          element={<PublicLayout header={publicHeader} footer={footer} />}
+        >
+          <Route
+            index
+            element={
+              <HomePage
+                onNavigate={navigate}
+                onScroll={scrollToSection}
+                onSample={chat.start}
+                onCategory={onCategory}
+                onDetail={setDetailId}
+              >
+                {homeBenefits.map((id) => renderCard(byId[id]))}
+              </HomePage>
+            }
           />
-        )}
-        {view === 'chat' && (
-          <ChatPage
-            chat={chat}
-            profile={profile}
-            onProfile={openProfile}
-            onDetail={setDetailId}
-            navigate={navigate}
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+        <Route
+          path="app"
+          element={<UserLayout header={userHeader} footer={footer} />}
+        >
+          <Route index element={<Navigate to={paths.explore} replace />} />
+          <Route
+            path="explore"
+            element={
+              <ExplorePage
+                kind={kind}
+                setKind={setKind}
+                filters={filters}
+                setFilters={setFilters}
+                mode={mode}
+                onMode={changeMode}
+                profile={profile}
+                savedData={savedData}
+                onSave={saveBenefit}
+                onPlan={planBenefit}
+                onDetail={setDetailId}
+                onProfile={openProfile}
+                onReset={resetDemo}
+                onToast={showToast}
+                onChat={() => navigate('chat')}
+              />
+            }
           />
-        )}
-        {view === 'saved' && (
-          <SavedPage
-            items={savedData.saved.map((id) => byId[id]).filter(Boolean)}
-            renderCard={renderCard}
-            onExplore={() => navigate('explore')}
+          <Route
+            path="chat"
+            element={
+              <ChatPage
+                chat={chat}
+                profile={profile}
+                onProfile={openProfile}
+                onDetail={setDetailId}
+                navigate={navigate}
+              />
+            }
           />
-        )}
-        {view === 'plan' && (
-          <PlanPage
-            savedData={savedData}
-            profile={profile}
-            onDetail={setDetailId}
-            onPlan={planBenefit}
-            onSaved={() => navigate('saved')}
-            onExplore={() => navigate('explore')}
-            onToast={showToast}
+          <Route
+            path="saved"
+            element={
+              <SavedPage
+                items={savedData.saved.map((id) => byId[id]).filter(Boolean)}
+                renderCard={renderCard}
+                onExplore={() => navigate('explore')}
+              />
+            }
           />
-        )}
-      </main>
-      <Footer
-        onNavigate={navigate}
-        onScroll={scrollToSection}
-        onInfo={setInfoKey}
-      />
+          <Route
+            path="plan"
+            element={
+              <PlanPage
+                savedData={savedData}
+                profile={profile}
+                onDetail={setDetailId}
+                onPlan={planBenefit}
+                onSaved={() => navigate('saved')}
+                onExplore={() => navigate('explore')}
+                onToast={showToast}
+              />
+            }
+          />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+        <Route path="admin" element={<AdminLayout />}>
+          <Route index element={<AdminPending title="운영 요약" />} />
+          <Route path="runs" element={<AdminPending title="실행 이력·오류" />} />
+          <Route
+            path="system"
+            element={<AdminPending title="서버·API 상태" />}
+          />
+          <Route
+            path="deployments"
+            element={<AdminPending title="배포 이력" />}
+          />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
       {item && (
         <Modal
           id="detailDialog"

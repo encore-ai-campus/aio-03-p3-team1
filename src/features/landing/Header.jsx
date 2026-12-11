@@ -1,40 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../../shared/Icon.jsx'
+import { BrandMark, BrandName, brand } from '../../shared/Brand.jsx'
 
-const mobileLinks = [
-  ['explore', '혜택 탐색'],
-  ['chat', 'AI 맞춤상담'],
-  ['saved', '저장한 혜택'],
-  ['plan', '신청 준비 일정'],
-]
-
-export default function Header({ view, savedCount, onNavigate, onScroll }) {
-  const [openMenu, setOpenMenu] = useState(null)
-  const desktopMenu = useRef(null)
-  const desktopToggle = useRef(null)
-  const mobileMenu = useRef(null)
-  const mobileToggle = useRef(null)
-  const mineIsOpen = openMenu === 'mine'
-  const mobileIsOpen = openMenu === 'mobile'
+// 랜딩과 사용자 영역이 함께 쓰는 상단 헤더. 메뉴 항목만 영역별로 다르다.
+// items: [{ key, label, onClick, active, badge }]
+export default function Header({ items, onHome, onLogin, onStart }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menu = useRef(null)
+  const toggle = useRef(null)
 
   useEffect(() => {
-    if (!openMenu) return
-
-    const toggle = openMenu === 'mine' ? desktopToggle : mobileToggle
-    const menu = openMenu === 'mine' ? desktopMenu : mobileMenu
+    if (!menuOpen) return
 
     function closeOutside(event) {
       if (
         !toggle.current?.contains(event.target) &&
         !menu.current?.contains(event.target)
       ) {
-        setOpenMenu(null)
+        setMenuOpen(false)
       }
     }
 
     function closeOnEscape(event) {
       if (event.key === 'Escape') {
-        setOpenMenu(null)
+        setMenuOpen(false)
         toggle.current?.focus()
       }
     }
@@ -45,16 +34,26 @@ export default function Header({ view, savedCount, onNavigate, onScroll }) {
       document.removeEventListener('pointerdown', closeOutside)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [openMenu])
+  }, [menuOpen])
 
-  function navigate(nextView) {
-    setOpenMenu(null)
-    onNavigate(nextView)
+  function run(action) {
+    setMenuOpen(false)
+    action()
   }
 
-  function scrollToHow() {
-    setOpenMenu(null)
-    onScroll('how')
+  function renderItems(className) {
+    return items.map(({ key, label, onClick, active, badge }) => (
+      <button
+        key={key}
+        type="button"
+        className={className + (active ? ' active' : '')}
+        aria-current={active ? 'page' : undefined}
+        onClick={() => run(onClick)}
+      >
+        {label}
+        {badge != null && <span className="nav-count">{badge}</span>}
+      </button>
+    ))
   }
 
   return (
@@ -67,132 +66,62 @@ export default function Header({ view, savedCount, onNavigate, onScroll }) {
           <button
             type="button"
             className="brand"
-            style={{ background: 'none', padding: 0 }}
-            aria-label="혜택지킴이 홈"
-            onClick={() => navigate('home')}
+            aria-label={brand.name + ' ' + brand.suffix + ' 홈'}
+            onClick={() => run(onHome)}
           >
-            <svg
-              className="brand-mark"
-              viewBox="0 0 36 41"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="m18 2 15 6v10c0 9-9 16-15 20C12 34 3 27 3 18V8l15-6Z"
-                fill="currentColor"
-              />
-              <path
-                d="m11 20 5 5 10-12"
-                stroke="#fff8ef"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            혜택지킴이 <small>AI</small>
+            <BrandMark />
+            <span>
+              <BrandName />
+            </span>
           </button>
           <nav className="navigation" aria-label="주요 메뉴">
-            <button
-              type="button"
-              className={view === 'explore' ? 'nav-btn active' : 'nav-btn'}
-              aria-current={view === 'explore' ? 'page' : undefined}
-              onClick={() => navigate('explore')}
-            >
-              혜택 탐색
-            </button>
-            <button
-              type="button"
-              className={view === 'chat' ? 'nav-btn active' : 'nav-btn'}
-              aria-current={view === 'chat' ? 'page' : undefined}
-              onClick={() => navigate('chat')}
-            >
-              AI 맞춤상담
-            </button>
-            <button type="button" className="nav-btn" onClick={scrollToHow}>
-              이용 방법
-            </button>
-            <div className="mine-wrap">
-              <button
-                type="button"
-                ref={desktopToggle}
-                id="mineToggle"
-                className={
-                  view === 'saved' || view === 'plan'
-                    ? 'nav-btn active'
-                    : 'nav-btn'
-                }
-                aria-expanded={mineIsOpen}
-                aria-controls="mineMenu"
-                onClick={() => setOpenMenu(mineIsOpen ? null : 'mine')}
-              >
-                나의 혜택 <Icon name="chevron" />
-              </button>
-              <div
-                className="mine-menu"
-                id="mineMenu"
-                ref={desktopMenu}
-                hidden={!mineIsOpen}
-              >
-                <button
-                  type="button"
-                  aria-current={view === 'saved' ? 'page' : undefined}
-                  onClick={() => navigate('saved')}
-                >
-                  <Icon name="heart" />
-                  저장한 혜택{' '}
-                  <span className="tiny-count" id="navSavedCount">
-                    {savedCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  aria-current={view === 'plan' ? 'page' : undefined}
-                  onClick={() => navigate('plan')}
-                >
-                  <Icon name="calendar" /> 신청 준비 일정
-                </button>
-              </div>
-            </div>
+            {renderItems('nav-btn')}
           </nav>
           <div className="header-end">
-            <span className="demo-tag">화면 시연 · 예시 데이터</span>
+            {onLogin && (
+              <button
+                type="button"
+                className="btn outline small"
+                onClick={() => run(onLogin)}
+              >
+                로그인
+              </button>
+            )}
             <button
               type="button"
-              className="btn dark small"
-              onClick={() => navigate('chat')}
+              className="btn small"
+              onClick={() => run(onStart)}
             >
-              상담 시작하기
+              AI 상담 시작
             </button>
             <button
               type="button"
-              ref={mobileToggle}
-              id="mobileToggle"
+              ref={toggle}
               className="icon-btn menu-toggle"
-              aria-label={mobileIsOpen ? '메뉴 닫기' : '메뉴 열기'}
+              aria-label={menuOpen ? '메뉴 닫기' : '메뉴 열기'}
               aria-controls="mobileNav"
-              aria-expanded={mobileIsOpen}
-              onClick={() => setOpenMenu(mobileIsOpen ? null : 'mobile')}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
             >
               <Icon name="menu" />
             </button>
           </div>
         </div>
         <nav
-          className={mobileIsOpen ? 'mobile-nav open' : 'mobile-nav'}
+          className={menuOpen ? 'mobile-nav open' : 'mobile-nav'}
           id="mobileNav"
-          ref={mobileMenu}
+          ref={menu}
           aria-label="모바일 메뉴"
         >
-          {mobileLinks.map(([linkView, label]) => (
-            <button
-              key={linkView}
-              type="button"
-              aria-current={view === linkView ? 'page' : undefined}
-              onClick={() => navigate(linkView)}
-            >
-              {label}
+          {renderItems('')}
+          {onLogin && (
+            <button type="button" onClick={() => run(onLogin)}>
+              로그인
             </button>
-          ))}
+          )}
+          <button type="button" onClick={() => run(onStart)}>
+            AI 상담 시작
+          </button>
         </nav>
       </header>
     </>
