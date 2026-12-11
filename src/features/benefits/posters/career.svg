@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210" role="img" aria-label="가방 일러스트">
+<rect width="400" height="210" fill="#f8e6d5"/>
+<circle cx="331" cy="16" r="104" fill="#fef9f0" opacity=".38"/>
+<circle cx="46" cy="191" r="65" fill="#fef9f0" opacity=".4"/>
+<rect x="107" y="73" width="190" height="102" rx="12" fill="#ce9c72"/>
+<path d="M164 74V53a14 14 0 0 1 14-14h50a14 14 0 0 1 14 14v21" stroke="#a97b56" stroke-width="7" fill="none"/>
+<path d="M107 105c63 25 127 25 190 0" stroke="#a97b56" stroke-width="3" fill="none"/>
+<rect x="186" y="112" width="30" height="24" rx="5" fill="#fef9f0"/>
+<path d="m298 44 11 11 22-25" stroke="#a97b56" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="92" cy="49" r="7" fill="#fef9f0"/>
+</svg>

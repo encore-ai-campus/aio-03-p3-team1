@@ -1,0 +1,313 @@
+import { useEffect, useRef } from 'react'
+import Icon from '../../shared/Icon.jsx'
+import ProfileFields from '../profile/ProfileFields.jsx'
+import { formatProfileValue } from '../profile/profileData.js'
+import { consultationSamples } from './consultationDemo.js'
+
+const personalSummary = [
+  ['age', '만 나이'],
+  ['region', '거주지'],
+  ['job', '현재 상태'],
+  ['income', '가구 소득'],
+]
+
+const businessSummary = [
+  ['bizRegion', '사업장'],
+  ['industry', '업종'],
+  ['years', '영업 기간'],
+  ['revenue', '연 매출'],
+  ['workers', '근로자 수'],
+]
+
+const verdictLabels = {
+  pass: '기본 조건 일치',
+  need: '확인 필요',
+  fail: '조건 미충족',
+}
+
+export default function ChatPage({
+  chat,
+  profile,
+  onProfile,
+  onDetail,
+  navigate,
+}) {
+  const chatBody = useRef(null)
+  const conditionForm = useRef(null)
+  const stages = chat.intent ? consultationSamples[chat.intent].stages : []
+  const isReviewing = chat.phase === 'reviewing'
+  const hasResults = chat.phase === 'complete'
+  const profileKind = chat.intent === 'personal' ? 'personal' : 'business'
+  const summaryRows =
+    profileKind === 'personal' ? personalSummary : businessSummary
+
+  useEffect(() => {
+    const body = chatBody.current
+    if (!body) return
+
+    if (chat.phase === 'editing') {
+      if (chat.reviewed) {
+        conditionForm.current?.scrollIntoView({ block: 'nearest' })
+      } else {
+        body.scrollTop = 0
+      }
+    } else if (chat.messages.length > 0) {
+      body.scrollTop = body.scrollHeight
+    }
+  }, [chat.messages, chat.phase, chat.reviewed])
+
+  function sendMessage(event) {
+    event.preventDefault()
+    chat.send()
+  }
+
+  function handleComposerKey(event) {
+    if (
+      event.key === 'Enter' &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      sendMessage(event)
+    }
+  }
+
+  return (
+    <div className="view active" id="view-chat">
+      <div className="container page-wrap">
+        <div className="page-top">
+          <div>
+            <p className="page-eyebrow">AI PERSONAL GUIDE</p>
+            <h1 className="page-title">어떤 이야기를 들려주실 건가요?</h1>
+            <p className="page-subtitle">
+              현재 상황을 알려주시면, 필요한 조건부터 함께 정리할게요.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn outline small"
+            onClick={() => navigate('explore')}
+          >
+            혜택 직접 둘러보기
+          </button>
+        </div>
+        <div className="chat-layout">
+          <section className="chat-panel">
+            <div className="chat-panel-head">
+              <strong>
+                <Icon name="spark" />
+                혜택지킴이와 이야기하기
+              </strong>
+              <button type="button" id="newChat" onClick={() => chat.reset()}>
+                새 상담
+              </button>
+            </div>
+            <div className="chat-body" id="chatBody" ref={chatBody}>
+              {!chat.intent && chat.messages.length === 0 && (
+                <div className="chat-welcome" id="chatWelcome">
+                  <h2>
+                    안녕하세요.
+                    <br />
+                    당신의 다음 시작을 함께할게요.
+                  </h2>
+                  <p>
+                    아래 상황을 골라 체험하거나,
+                    <br />
+                    지금의 고민을 편하게 적어주세요.
+                  </p>
+                </div>
+              )}
+              {!chat.intent && (
+                <div className="quick-questions" id="quickQuestions">
+                  {Object.entries(consultationSamples).map(
+                    ([intent, sample]) => (
+                      <button
+                        key={intent}
+                        type="button"
+                        className="quick-question"
+                        onClick={() => chat.start(intent)}
+                      >
+                        <Icon name={sample.icon} />
+                        {sample.label}
+                      </button>
+                    ),
+                  )}
+                </div>
+              )}
+              <div className="message-list" id="messages" aria-live="polite">
+                {chat.messages.map(({ role, text }, messageIndex) => (
+                  <div className={`message ${role}`} key={messageIndex}>
+                    {role === 'assistant' && (
+                      <span className="message-icon">
+                        <Icon name="spark" />
+                      </span>
+                    )}
+                    <div className="bubble">
+                      {role === 'assistant' && (
+                        <div className="assistant-label">혜택지킴이</div>
+                      )}
+                      {text}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div id="chatFormHost">
+                {chat.phase === 'editing' && (
+                  <form
+                    className="chat-profile-form"
+                    id="inlineProfileForm"
+                    ref={conditionForm}
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      chat.submit()
+                    }}
+                  >
+                    <h3>필요한 조건만 조금 더 알려주세요.</h3>
+                    <p>
+                      모르는 항목은 확인 필요로 남겨도 괜찮아요. 입력한 조건은
+                      예시 규칙에만 적용됩니다.
+                    </p>
+                    <div className="fields-grid">
+                      <ProfileFields
+                        kind={profileKind}
+                        values={chat.draft}
+                        onChange={chat.updateDraft}
+                      />
+                    </div>
+                    <div className="form-foot">
+                      <span>
+                        소득·가구·원문 요건은
+                        <br />
+                        임의로 확정하지 않아요.
+                      </span>
+                      <button type="submit" className="btn small">
+                        {chat.reviewed
+                          ? '조건 다시 확인하기'
+                          : '이 조건으로 살펴보기'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+              <div id="chatProcess">
+                {(isReviewing || hasResults) && (
+                  <div className="chat-process" aria-label="상담 검토 단계">
+                    {stages.map((stage, index) => {
+                      const done = hasResults || index === 0
+                      return (
+                        <span key={stage} className={done ? 'done' : undefined}>
+                          <Icon name={done ? 'check' : 'clock'} />
+                          {stage}
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+              <div id="chatResults">
+                {hasResults && (
+                  <section className="chat-result">
+                    <h3>
+                      {chat.intent === 'kiosk'
+                        ? '지원 근거 확인이 필요해요'
+                        : '함께 살펴볼 예시 후보'}
+                    </h3>
+                    {chat.candidates.map(({ id, title, verdict }) => (
+                      <div className="chat-result-item" key={id}>
+                        <button type="button" onClick={() => onDetail(id)}>
+                          {title}
+                        </button>
+                        <span
+                          className={`status ${verdict === 'pass' ? '' : verdict}`}
+                        >
+                          {verdictLabels[verdict]}
+                        </span>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="btn soft small"
+                      onClick={() => navigate('explore')}
+                    >
+                      조건과 혜택 더 살펴보기
+                    </button>
+                    <button
+                      type="button"
+                      className="text-link"
+                      id="chatRevise"
+                      style={{ margin: '13px 0 0 14px' }}
+                      onClick={() => chat.edit()}
+                    >
+                      조건 보완하기
+                    </button>
+                    <p>
+                      실제 선정 여부는 해당 기관의 심사를 통해 결정됩니다.
+                      표시된 혜택은 시연 예시입니다.
+                    </p>
+                  </section>
+                )}
+              </div>
+            </div>
+            <div className="composer-area">
+              <form
+                className="composer"
+                id="chatComposer"
+                onSubmit={sendMessage}
+              >
+                <textarea
+                  id="chatInput"
+                  aria-label="상담할 내용"
+                  maxLength={1200}
+                  placeholder="지금의 상황이나 궁금한 혜택을 알려주세요."
+                  value={chat.input}
+                  onChange={(event) => chat.setInput(event.target.value)}
+                  onKeyDown={handleComposerKey}
+                />
+                <button
+                  className="send-button"
+                  type="submit"
+                  aria-label="상담 내용 보내기"
+                >
+                  <Icon name="send" />
+                </button>
+              </form>
+              <p className="composer-note">
+                예시 시나리오로 동작하는 화면 시연입니다. 실제 AI 상담·기관
+                조회가 이루어지지 않아요.
+              </p>
+            </div>
+          </section>
+          <aside className="chat-side">
+            <h3>함께 확인하는 내 조건</h3>
+            <div className="condition-summary" id="chatSummary">
+              {chat.intent ? (
+                summaryRows.map(([field, label]) => (
+                  <div key={field}>
+                    <span>{label}</span>
+                    <strong>{formatProfileValue(field, profile[field])}</strong>
+                  </div>
+                ))
+              ) : (
+                <p style={{ fontSize: 14, color: '#b49b85' }}>
+                  상담을 시작하면 확인한 조건을 여기에 모아드릴게요.
+                </p>
+              )}
+            </div>
+            <div className="side-note">
+              <Icon name="shield" />
+              모르는 조건은 확인 필요로 남겨요.
+              <br />
+              월소득만으로 소득 구간을 확정하지 않아요.
+            </div>
+            <button
+              type="button"
+              className="btn outline small"
+              onClick={() => onProfile()}
+            >
+              내 조건 보완하기
+            </button>
+          </aside>
+        </div>
+      </div>
+    </div>
+  )
+}

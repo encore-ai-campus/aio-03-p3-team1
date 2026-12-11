@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210" role="img" aria-label="가게 일러스트">
+<rect width="400" height="210" fill="#e7eccc"/>
+<circle cx="331" cy="16" r="104" fill="#fff8dd" opacity=".38"/>
+<circle cx="46" cy="191" r="65" fill="#fff8dd" opacity=".4"/>
+<rect x="103" y="76" width="194" height="99" rx="5" fill="#fff8dd"/>
+<rect x="125" y="101" width="74" height="52" rx="3" fill="#a8b170"/>
+<rect x="221" y="101" width="51" height="74" rx="3" fill="#a8b170"/>
+<path d="m96 77 16-39h176l16 39Z" fill="#7b844f"/>
+<path d="m112 38-16 39h34l8-39Zm60 0-3 39h33l-2-39Zm61 0 8 39h34l-16-39Z" fill="#a8b170"/>
+<path d="M96 77v8c0 16 34 16 34 0 0 16 39 16 39 0 0 16 33 16 33 0 0 16 39 16 39 0 0 16 34 16 34 0 0 16 29 16 29 0v-8" fill="#7b844f" opacity=".65"/>
+<path d="M88 176h230" stroke="#7b844f" stroke-width="3"/>
+</svg>

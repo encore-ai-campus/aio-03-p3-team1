@@ -1,0 +1,188 @@
+import Icon from '../../shared/Icon.jsx'
+import { StatusBadge } from '../benefits/BenefitCard.jsx'
+import { byId, dateLabel, dayCount, judge } from '../benefits/benefitsData.js'
+import { downloadCalendar } from './calendar.js'
+
+function EmptyList({ title, text, onExplore }) {
+  return (
+    <div className="empty">
+      <Icon name="search" />
+      <h3>{title}</h3>
+      <p>{text}</p>
+      <button className="btn soft" type="button" onClick={onExplore}>
+        혜택 둘러보기
+      </button>
+    </div>
+  )
+}
+
+export function SavedPage({ items, renderCard, onExplore }) {
+  return (
+    <div className="view active" id="view-saved">
+      <div className="container page-wrap">
+        <div className="page-top">
+          <div>
+            <p className="page-eyebrow">MY OPPORTUNITIES</p>
+            <h1 className="page-title">다시 살펴보고 싶은 혜택</h1>
+            <p className="page-subtitle">
+              관심 있는 기회를 모아두고, 준비할 때 꺼내 보세요.
+            </p>
+          </div>
+          <button className="btn outline" type="button" onClick={onExplore}>
+            혜택 더 찾아보기
+          </button>
+        </div>
+        <div className="benefit-grid" id="savedCards">
+          {items.length ? (
+            items.map(renderCard)
+          ) : (
+            <EmptyList
+              title="아직 저장한 혜택이 없어요."
+              text="혜택 카드의 하트를 눌러 관심 있는 기회를 모아보세요."
+              onExplore={onExplore}
+            />
+          )}
+        </div>
+        <p className="small-note">
+          저장한 항목은 이 브라우저에만 보관됩니다. 실제 신청 상태가 아닙니다.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export function PlanPage({
+  savedData,
+  profile,
+  onDetail,
+  onPlan,
+  onSaved,
+  onExplore,
+  onToast,
+}) {
+  const items = savedData.scheduled
+    .map((id) => byId[id])
+    .filter(Boolean)
+    .sort((first, second) => dayCount(first.due) - dayCount(second.due))
+
+  function exportPlan() {
+    const downloaded = downloadCalendar(items)
+    onToast(
+      downloaded
+        ? '예시 일정 파일을 만들었어요.'
+        : '날짜가 있는 예시 일정을 먼저 담아주세요.',
+    )
+  }
+
+  return (
+    <div className="view active" id="view-plan">
+      <div className="container page-wrap">
+        <div className="page-top">
+          <div>
+            <p className="page-eyebrow">READY FOR YOUR NEXT STEP</p>
+            <h1 className="page-title">하나씩, 신청을 준비해요</h1>
+            <p className="page-subtitle">
+              마감이 가까운 혜택부터 서류와 확인할 내용을 챙겨보세요.
+            </p>
+          </div>
+          <button
+            className="btn outline"
+            type="button"
+            id="exportPlan"
+            disabled={!items.some((item) => item.due)}
+            onClick={exportPlan}
+          >
+            일정 파일 받기
+          </button>
+        </div>
+        <div className="plan-layout">
+          <div className="timeline-list" id="planList">
+            {items.length ? (
+              items.map((item) => {
+                const count = item.docs.filter(
+                  (_, index) => savedData.docs[item.id]?.[index],
+                ).length
+                const { verdict } = judge(item, profile)
+                return (
+                  <article className="schedule-row" key={item.id}>
+                    <div className="date-box">
+                      <strong>
+                        {item.due ? Number(item.due.slice(8, 10)) : '?'}
+                      </strong>
+                      <span>
+                        {item.due
+                          ? Number(item.due.slice(5, 7)) + '월'
+                          : '일정 확인 필요'}
+                      </span>
+                    </div>
+                    <div className="schedule-copy">
+                      <h3>{item.name}</h3>
+                      <p>
+                        <StatusBadge verdict={verdict} />{' '}
+                        {item.due
+                          ? '마감 ' + dateLabel(item.due) + ' · 예시 일정'
+                          : '기한은 공고별 확인이 필요해요.'}
+                      </p>
+                      <div className="schedule-actions">
+                        <button
+                          className="btn outline small"
+                          type="button"
+                          onClick={() => onDetail(item.id)}
+                        >
+                          서류 준비 확인
+                        </button>
+                        <button
+                          className="text-link"
+                          type="button"
+                          onClick={() => onPlan(item.id)}
+                        >
+                          일정에서 빼기
+                        </button>
+                      </div>
+                      <div className="progress-track">
+                        <i
+                          style={{
+                            width:
+                              (item.docs.length
+                                ? Math.round((count / item.docs.length) * 100)
+                                : 0) + '%',
+                          }}
+                        />
+                      </div>
+                      <div className="progress-copy">
+                        서류 {count} / {item.docs.length}개 준비
+                      </div>
+                    </div>
+                  </article>
+                )
+              })
+            ) : (
+              <EmptyList
+                title="아직 담아둔 일정이 없어요."
+                text="혜택 카드의 달력 버튼을 눌러 준비할 혜택을 일정에 담아보세요."
+                onExplore={onExplore}
+              />
+            )}
+          </div>
+          <aside className="plan-side">
+            <h3>
+              준비한 만큼,
+              <br />
+              다음 단계가 쉬워져요.
+            </h3>
+            <p>
+              조건 확인이 필요한 항목은 먼저 원문을 확인해 주세요. 서류는 혜택
+              상세 화면에서 체크할 수 있어요.
+            </p>
+            <button className="btn soft" type="button" onClick={onSaved}>
+              저장한 혜택 보기
+            </button>
+            <p className="small-note">
+              일정을 담거나 서류를 체크해도 기관에 신청이 접수되지 않습니다.
+            </p>
+          </aside>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210" role="img" aria-label="문화 이용권 일러스트">
+<rect width="400" height="210" fill="#efe3dc"/>
+<circle cx="331" cy="16" r="104" fill="#fff7ea" opacity=".38"/>
+<circle cx="46" cy="191" r="65" fill="#fff7ea" opacity=".4"/>
+<rect x="108" y="56" width="192" height="113" rx="8" fill="#fff7ea" transform="rotate(-8 204 112)"/>
+<path d="m200 62 20 37 41 6-30 28 7 40-38-19-36 19 7-40-29-28 40-6 18-37Z" fill="#c29c8c"/>
+<path d="M95 63 82 50m-5 48-19-1m45-64-1-18m212 121 14 12m-1-48h18" stroke="#9c7664" stroke-width="3" fill="none" stroke-linecap="round"/>
+</svg>

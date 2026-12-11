@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210" role="img" aria-label="집 일러스트">
+<rect width="400" height="210" fill="#e2edf0"/>
+<circle cx="331" cy="16" r="104" fill="#f5faf9" opacity=".38"/>
+<circle cx="46" cy="191" r="65" fill="#f5faf9" opacity=".4"/>
+<path d="M114 87 194 30l80 57" stroke="#5c7e87" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M130 80h128v92H130z" fill="#f5faf9"/>
+<path d="M177 112h34v60h-34z" fill="#85a8b2"/>
+<rect x="143" y="100" width="22" height="23" rx="3" fill="#85a8b2"/>
+<rect x="224" y="100" width="22" height="23" rx="3" fill="#85a8b2"/>
+<path d="M179 62h28v24h-28z" fill="#85a8b2"/>
+<path d="M92 172h216" stroke="#5c7e87" stroke-width="3"/>
+<path d="M292 165v-38m0 19c-22-2-22-27-12-28 11-1 12 28 12 28Zm0-13c20-1 25-24 14-25-10-1-14 25-14 25Z" fill="#85a8b2" stroke="#5c7e87" stroke-width="2"/>
+</svg>
