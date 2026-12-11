@@ -1,0 +1,141 @@
+from typing import Protocol
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+
+from app.core.database import Database
+from app.features.consultations.execution import ConsultationExecution
+from app.features.consultations.schemas import ConsultationTrace
+
+
+class ConsultationRepository(Protocol):
+    def start(self, request_id: UUID, user_id: UUID) -> None: ...
+    def finish(self, execution: ConsultationExecution) -> None: ...
+    def fail(self, request_id: UUID, code: str) -> None: ...
+    def trace(self, request_id: UUID, user_id: UUID) -> ConsultationTrace | None: ...
+
+
+def trace_summary(summary: dict) -> dict:
+    result = {}
+    for key in ("candidate_count", "match_count", "not_match_count", "needs_review_count"):
+        value = summary.get(key)
+        if type(value) is int and value >= 0:
+            result[key] = value
+    for key in ("candidate_external_ids", "condition_fields"):
+        value = summary.get(key)
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            result[key] = value
+    if isinstance(summary.get("fallback_used"), bool):
+        result["fallback_used"] = summary["fallback_used"]
+    return result
+
+
+class PostgresConsultationRepository:
+    def __init__(self, database: Database):
+        self._database = database
+
+    def start(self, request_id: UUID, user_id: UUID) -> None:
+        with self._database.connection() as conn:
+            conn.execute(
+                "insert into public.consultations (id, user_id, status) values (%s, %s, 'running')",
+                (request_id, user_id),
+            )
+
+    def fail(self, request_id: UUID, code: str) -> None:
+        with self._database.connection() as conn:
+            conn.execute(
+                """
+                update public.consultations
+                   set status = 'failed', finished_at = now(), error_code = %s
+                 where id = %s and status = 'running'
+                """,
+                (code, request_id),
+            )
+
+    def finish(self, execution: ConsultationExecution) -> None:
+        result = execution.response
+        with self._database.connection() as conn, conn.cursor() as cursor:
+            updated = cursor.execute(
+                """
+                update public.consultations
+                   set status = %s, answer_mode = %s, finished_at = now()
+                 where id = %s and status = 'running'
+                returning id
+                """,
+                (result.status, result.answer_mode, result.request_id),
+            ).fetchone()
+            if updated is None:
+                raise RuntimeError("Consultation was already finalized or missing")
+            cursor.executemany(
+                """
+                insert into public.consultation_sources (
+                    consultation_id, source, dataset_version_id,
+                    latest_completed_source_run_id, search_status, freshness,
+                    candidate_count, error_code
+                ) values (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                [
+                    (
+                        result.request_id, source.source, source.dataset_version_id,
+                        execution.latest_source_runs.get(source.source),
+                        source.search_status, source.freshness,
+                        source.candidate_count, source.error_code,
+                    )
+                    for source in result.sources
+                ],
+            )
+            cursor.executemany(
+                """
+                insert into public.consultation_steps (
+                    id, consultation_id, node, status, started_at, finished_at, error_code, summary
+                ) values (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                [
+                    (
+                        step.task_id, result.request_id, step.node, step.status, step.started_at,
+                        step.finished_at, step.error_code, Jsonb(trace_summary(step.summary)),
+                    )
+                    for step in execution.steps
+                ],
+            )
+
+    def trace(self, request_id: UUID, user_id: UUID) -> ConsultationTrace | None:
+        with self._database.connection() as conn:
+            conn.execute("set transaction isolation level repeatable read read only")
+            record = conn.execute(
+                """
+                select id as request_id, status, started_at, finished_at
+                  from public.consultations
+                 where id = %s and user_id = %s
+                """,
+                (request_id, user_id),
+            ).fetchone()
+            if record is None:
+                return None
+            steps = conn.execute(
+                """
+                select id as task_id, node, status, started_at, finished_at, error_code, summary
+                  from public.consultation_steps
+                 where consultation_id = %s
+                 order by started_at, id
+                """,
+                (request_id,),
+            ).fetchall()
+            sources = conn.execute(
+                """
+                select searches.source, searches.search_status, searches.candidate_count,
+                       searches.dataset_version_id, version.published_at as collected_at,
+                       searches.freshness, searches.error_code
+                  from public.consultation_sources as searches
+                  left join public.collection_source_runs as version
+                    on version.id = searches.dataset_version_id and version.source = searches.source
+                 where searches.consultation_id = %s
+                 order by case searches.source when 'gov24' then 0 else 1 end
+                """,
+                (request_id,),
+            ).fetchall()
+        return ConsultationTrace(
+            **record,
+            steps=[{**step, "summary": trace_summary(step["summary"])} for step in steps],
+            sources=sources,
+        )

@@ -1,0 +1,17 @@
+from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", env_ignore_empty=True, extra="ignore"
+    )
+
+    database_url: SecretStr | None = None
+    supabase_url: AnyHttpUrl | None = None
+    supabase_publishable_key: SecretStr | None = None
+    gov24_service_key: SecretStr | None = None
+    bizinfo_service_key: SecretStr | None = None
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"])
+    database_timeout_seconds: int = Field(default=3, ge=2)
+    auth_timeout_seconds: float = Field(default=5.0, gt=0)

@@ -1,0 +1,177 @@
+import asyncio
+from datetime import datetime, timezone
+from unittest import TestCase
+from uuid import UUID
+
+import httpx
+
+from app.core.config import Settings
+from app.features.auth.supabase import SupabaseAuthenticator
+from app.features.consultations.execution import ConsultationExecution
+from app.features.consultations.schemas import ConsultationResponse, SourceResult
+from app.main import create_app
+
+
+OWNER = UUID("10000000-0000-4000-8000-000000000001")
+OTHER = UUID("10000000-0000-4000-8000-000000000002")
+NOW = datetime(2026, 12, 16, tzinfo=timezone.utc)
+AUTH = {"Authorization": "Bearer owner"}
+
+
+class MemoryRepository:
+    def __init__(self):
+        self.requests = {}
+
+    def start(self, request_id, user_id):
+        self.requests[request_id] = {
+            "user_id": user_id,
+            "request_id": request_id,
+            "status": "running",
+            "started_at": NOW,
+            "steps": [],
+            "sources": [],
+        }
+
+    def fail(self, request_id, code):
+        self.requests[request_id].update(
+            status="failed", finished_at=NOW, error_code=code
+        )
+
+    def finish(self, execution):
+        result = execution.response
+        self.requests[result.request_id].update(
+            status=result.status,
+            finished_at=NOW,
+            steps=execution.steps,
+            sources=result.sources,
+        )
+
+    def trace(self, request_id, user_id):
+        found = self.requests.get(request_id)
+        return found if found and found["user_id"] == user_id else None
+
+
+class ReadyDatabase:
+    def __init__(self, ready):
+        self.available = ready
+
+    def ready(self):
+        return self.available
+
+
+class TestApiClient:
+    def __init__(self, app):
+        self.app = app
+
+    def request(self, method, path, **kwargs):
+        async def send():
+            transport = httpx.ASGITransport(app=self.app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test.local") as client:
+                return await client.request(method, path, **kwargs)
+
+        return asyncio.run(send())
+
+    def get(self, path, **kwargs):
+        return self.request("GET", path, **kwargs)
+
+    def post(self, path, **kwargs):
+        return self.request("POST", path, **kwargs)
+
+
+class ApiTests(TestCase):
+    def setUp(self):
+        self.repository = MemoryRepository()
+
+        def get_user(request):
+            self.assertEqual(request.url.path, "/auth/v1/user")
+            self.assertEqual(request.headers["apikey"], "test-key")
+            token = request.headers["authorization"]
+            if token not in ("Bearer owner", "Bearer other"):
+                return httpx.Response(401)
+            return httpx.Response(200, json={"id": str(OWNER if token.endswith("owner") else OTHER)})
+
+        self.auth_client = httpx.Client(transport=httpx.MockTransport(get_user))
+        self.addCleanup(self.auth_client.close)
+        self.settings = Settings(
+            _env_file=None, supabase_url="https://example.supabase.co", supabase_publishable_key="test-key"
+        )
+
+    def client(self, *, runner=None, ready=True):
+        authenticator = SupabaseAuthenticator(self.settings, self.auth_client)
+        return TestApiClient(create_app(
+            settings=self.settings,
+            database=ReadyDatabase(ready),
+            authenticator=authenticator,
+            repository=self.repository,
+            runner=runner,
+        ))
+
+    def test_ready_requires_a_working_read(self):
+        self.assertEqual(self.client().get("/health/ready").json(), {"status": "ready"})
+        response = self.client(ready=False).get("/health/ready")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"status": "not_ready"})
+
+    def test_app_starts_with_empty_optional_configuration(self):
+        response = TestApiClient(create_app(settings=Settings(
+            _env_file=None, database_url=None, supabase_url=None, supabase_publishable_key=None
+        ))).get("/health/ready")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"status": "not_ready"})
+
+    def test_auth_rejects_missing_and_invalid_bearer_tokens(self):
+        client = self.client()
+        for headers in ({}, {"Authorization": "Bearer invalid"}):
+            response = client.post("/api/v1/consultations", json={"question": "공고가 있나요?"}, headers=headers)
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(response.headers["www-authenticate"], "Bearer")
+            self.assertEqual(response.json()["error"]["code"], "UNAUTHENTICATED")
+
+    def test_validation_keeps_the_error_contract_and_does_not_echo_input(self):
+        response = self.client().post(
+            "/api/v1/consultations", json={"question": " ", "extra": "raw-secret"}, headers=AUTH
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
+        self.assertNotIn("raw-secret", response.text)
+
+    def test_unconfigured_consultation_does_not_fabricate_results(self):
+        client = self.client()
+        response = client.post("/api/v1/consultations", json={"question": "지원이 있나요?"}, headers=AUTH)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["error"]["code"], "CONSULTATION_UNAVAILABLE")
+        trace = client.get(f"/api/v1/consultations/{response.json()['request_id']}/trace", headers=AUTH)
+        self.assertEqual(trace.status_code, 200)
+        self.assertEqual(trace.json()["status"], "failed")
+        self.assertNotIn("지원이 있나요", trace.text)
+
+    def test_workflow_response_is_saved_and_trace_is_private(self):
+        def run(request_id, payload):
+            self.assertEqual(payload.question, "공고가 있나요?")
+            return ConsultationExecution(
+                response=ConsultationResponse(
+                    request_id=request_id,
+                    status="partial",
+                    answer="개인 혜택의 검색 결과가 없습니다. 사업자 자료는 확인할 수 없습니다.",
+                    answer_mode="template",
+                    sources=[
+                        SourceResult(source="gov24", search_status="empty", candidate_count=0,
+                                     freshness="latest_verified", dataset_version_id=OWNER, collected_at=NOW),
+                        SourceResult(source="bizinfo", search_status="unavailable", candidate_count=0,
+                                     freshness="unavailable", error_code="DATA_NOT_COLLECTED"),
+                    ],
+                    candidates=[],
+                    missing_fields=[],
+                ),
+            )
+
+        client = self.client(runner=run)
+        response = client.post("/api/v1/consultations", json={"question": "  공고가 있나요?  "}, headers=AUTH)
+        self.assertEqual(response.status_code, 201)
+        result = response.json()
+        self.assertEqual(result["status"], "partial")
+        url = f"/api/v1/consultations/{result['request_id']}/trace"
+        self.assertEqual(client.get(url, headers=AUTH).json()["sources"], result["sources"])
+        denied = client.get(url, headers={"Authorization": "Bearer other"})
+        self.assertEqual(denied.status_code, 404)
+        self.assertEqual(denied.json()["error"]["code"], "CONSULTATION_NOT_FOUND")

@@ -1,0 +1,113 @@
+from datetime import date, datetime, timezone
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StrictStr,
+)
+
+Source = Literal["gov24", "bizinfo"]
+SearchStatus = Literal["ok", "empty", "unavailable"]
+Freshness = Literal["latest_verified", "previous", "unavailable"]
+Verdict = Literal["match", "not_match", "needs_review"]
+AnswerMode = Literal["rag", "template"]
+ConsultationStatus = Literal["running", "completed", "partial", "failed"]
+Node = Literal["PLAN", "PERSONAL", "BUSINESS", "VERIFY", "RESPONSE"]
+StepStatus = Literal["running", "succeeded", "failed", "fallback"]
+NonNegativeInt = Annotated[int, Field(strict=True, ge=0)]
+
+
+def _to_utc(value: datetime) -> datetime:
+    return value.astimezone(timezone.utc)
+
+
+UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
+
+
+class RequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class PersonalConditions(RequestModel):
+    residence: StrictStr | None = None
+    age_years: NonNegativeInt | None = None
+    income_band: StrictStr | None = None
+
+
+class BusinessConditions(RequestModel):
+    location: StrictStr | None = None
+    industry: StrictStr | None = None
+    operating_years: NonNegativeInt | None = None
+    employee_count: NonNegativeInt | None = None
+    annual_revenue_krw: NonNegativeInt | None = None
+
+
+class ConfirmedConditions(RequestModel):
+    personal: PersonalConditions | None = None
+    business: BusinessConditions | None = None
+
+
+class ConsultationRequest(RequestModel):
+    question: Annotated[StrictStr, Field(min_length=1)]
+    confirmed_conditions: ConfirmedConditions | None = None
+
+
+class SourceResult(BaseModel):
+    source: Source
+    search_status: SearchStatus
+    candidate_count: NonNegativeInt
+    dataset_version_id: UUID | None = None
+    collected_at: UtcDatetime | None = None
+    freshness: Freshness
+    error_code: str | None = None
+
+
+class ConditionCheck(BaseModel):
+    field: str
+    status: Verdict
+    reason: str
+
+
+class Candidate(BaseModel):
+    source: Source
+    external_id: str
+    title: str
+    source_url: str
+    application_deadline: date | None = None
+    verdict: Verdict
+    checks: list[ConditionCheck]
+
+
+class ConsultationResponse(BaseModel):
+    request_id: UUID
+    status: Literal["completed", "partial"]
+    answer: str
+    answer_mode: AnswerMode
+    sources: list[SourceResult]
+    candidates: list[Candidate]
+    missing_fields: list[str]
+
+
+class TraceStep(BaseModel):
+    task_id: UUID
+    node: Node
+    status: StepStatus
+    started_at: UtcDatetime
+    finished_at: UtcDatetime | None = None
+    error_code: str | None = None
+    summary: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class ConsultationTrace(BaseModel):
+    request_id: UUID
+    status: ConsultationStatus
+    started_at: UtcDatetime
+    finished_at: UtcDatetime | None = None
+    steps: list[TraceStep] = Field(default_factory=list)
+    sources: list[SourceResult] = Field(default_factory=list)
