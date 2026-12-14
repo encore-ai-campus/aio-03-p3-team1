@@ -4282,3 +4282,96 @@ dialog::backdrop {
     justify-content: space-between;
   }
 }
+/* AI 상담: 에이전트 처리 단계와 결과 카드 */
+.agent-flow {
+  margin: 18px 0 0 41px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.agent-flow-title {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.agent-flow ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.agent-step {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.agent-step strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.agent-step span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.agent-step em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+}
+.agent-dot {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.agent-dot .icon {
+  width: 14px;
+  height: 14px;
+}
+.agent-step.done .agent-dot { background: var(--success-soft); color: var(--success); }
+.agent-step.done em { color: var(--success); }
+.agent-step.run .agent-dot { background: var(--primary-soft); color: var(--primary); }
+.agent-step.run em { color: var(--primary); }
+.agent-step.warn .agent-dot,
+.agent-step.warn em { color: var(--warning); }
+.agent-step.warn .agent-dot { background: var(--warning-soft); }
+.agent-step.fail .agent-dot,
+.agent-step.fail em { color: var(--danger); }
+.agent-step.fail .agent-dot { background: var(--danger-soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .agent-step.run .agent-dot .icon {
+    animation: agent-spin 1.2s linear infinite;
+  }
+}
+@keyframes agent-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.chat-cards {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.chat-cards .benefit-card {
+  padding: 14px 16px;
+}
+@media (max-width: 700px) {
+  .agent-flow {
+    margin-left: 0;
+    padding: 12px;
+  }
+  .agent-step {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+  .agent-step em {
+    grid-column: 2;
+  }
+}

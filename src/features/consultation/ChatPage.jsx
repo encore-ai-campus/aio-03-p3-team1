@@ -4,6 +4,71 @@ import { brand } from '../../shared/Brand.jsx'
 import ProfileFields from '../profile/ProfileFields.jsx'
 import { formatProfileValue } from '../profile/profileData.js'
 import { consultationSamples } from './consultationDemo.js'
+import { findBenefit } from '../benefits/benefitsData.js'
+
+// LangGraph 에이전트 단계 (백엔드 trace의 node 값)
+const agentLabels = {
+  PLAN: ['계획', '질문을 보고 찾을 곳을 정해요'],
+  PERSONAL: ['개인 혜택 탐색', '정부24 혜택에서 찾아요'],
+  BUSINESS: ['사업자 지원 탐색', '기업마당 공고에서 찾아요'],
+  VERIFY: ['자격 검증', '내 조건과 하나씩 대조해요'],
+  RESPONSE: ['답변 작성', '근거와 함께 정리해요'],
+}
+const stepState = {
+  succeeded: ['done', '완료'],
+  running: ['run', '진행 중'],
+  fallback: ['warn', '대체 처리'],
+  failed: ['fail', '실패'],
+}
+
+function stepNote(step) {
+  const summary = step.summary ?? {}
+  if (step.node === 'PERSONAL' || step.node === 'BUSINESS')
+    return summary.candidate_count != null ? summary.candidate_count + '건 찾음' : ''
+  if (step.node === 'VERIFY')
+    return summary.candidate_count != null
+      ? summary.candidate_count + '건 검증 · 일치 ' + (summary.match_count ?? 0)
+      : ''
+  return ''
+}
+
+// 진행 중에는 예상 단계를, 끝나면 실제 처리 기록을 보여 준다.
+function AgentSteps({ chat, waiting }) {
+  const business = chat.intent && chat.intent !== 'personal'
+  const planned = ['PLAN', 'PERSONAL', ...(business ? ['BUSINESS'] : []), 'VERIFY', 'RESPONSE']
+  const order = ['PLAN', 'PERSONAL', 'BUSINESS', 'VERIFY', 'RESPONSE']
+  const steps = chat.trace?.steps
+    ? [...chat.trace.steps].sort((a, b) => order.indexOf(a.node) - order.indexOf(b.node))
+    : planned.map((node) => ({ node, status: waiting ? 'running' : 'succeeded' }))
+  return (
+    <div className="agent-flow" aria-label="AI 에이전트 처리 단계">
+      <p className="agent-flow-title">
+        {waiting
+          ? 'AI 에이전트들이 나눠서 찾고 있어요…'
+          : 'AI 에이전트가 이렇게 찾았어요'}
+      </p>
+      <ol>
+        {steps.map((step, index) => {
+          const [label, desc] = agentLabels[step.node] ?? [step.node, '']
+          const [tone, stateText] = stepState[step.status] ?? stepState.succeeded
+          const note = stepNote(step)
+          return (
+            <li key={step.task_id ?? step.node + index} className={'agent-step ' + tone}>
+              <span className="agent-dot" aria-hidden="true">
+                <Icon name={tone === 'done' ? 'check' : tone === 'run' ? 'refresh' : 'info'} />
+              </span>
+              <div>
+                <strong>{label}</strong>
+                <span>{note || desc}</span>
+              </div>
+              <em>{stateText}</em>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
 
 const personalSummary = [
   ['age', '만 나이'],
@@ -32,6 +97,7 @@ export default function ChatPage({
   onProfile,
   onDetail,
   navigate,
+  renderCard,
 }) {
   const chatBody = useRef(null)
   const conditionForm = useRef(null)
@@ -193,7 +259,10 @@ export default function ChatPage({
                 )}
               </div>
               <div id="chatProcess">
-                {(isReviewing || hasResults) && (
+                {chat.live && (isReviewing || hasResults) && chat.phase !== 'extracting' && (
+                  <AgentSteps chat={chat} waiting={isReviewing} />
+                )}
+                {!chat.live && (isReviewing || hasResults) && (
                   <div className="chat-process" aria-label="상담 검토 단계">
                     {stages.map((stage, index) => {
                       const done = hasResults || index === 0
@@ -219,7 +288,26 @@ export default function ChatPage({
                           ? '지원 근거 확인이 필요해요'
                           : '함께 살펴볼 예시 후보'}
                     </h3>
-                    {chat.candidates.map(({ id, title, verdict }) => (
+                    {chat.live && renderCard && (
+                      <div className="chat-cards">
+                        {chat.candidates.map(({ id, title, verdict }) => {
+                          const item = findBenefit(id)
+                          return item ? (
+                            renderCard(item)
+                          ) : (
+                            <div className="chat-result-item" key={id}>
+                              <button type="button" onClick={() => onDetail(id)}>
+                                {title}
+                              </button>
+                              <span className={`status ${verdict === 'pass' ? '' : verdict}`}>
+                                {verdictLabels[verdict]}
+                              </span>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                    {!(chat.live && renderCard) && chat.candidates.map(({ id, title, verdict }) => (
                       <div className="chat-result-item" key={id}>
                         <button type="button" onClick={() => onDetail(id)}>
                           {title}
