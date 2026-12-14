@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef } from 'react'
+import Markdown from 'react-markdown'
 import Icon from '../../shared/Icon.jsx'
 import { brand } from '../../shared/Brand.jsx'
 import ProfileFields from '../profile/ProfileFields.jsx'
@@ -245,7 +246,14 @@ export default function ChatPage({
                       )}
                       <div className="bubble">
                         {role === 'assistant' && <div className="assistant-label">{brand.name}</div>}
-                        {text}
+                        {role === 'assistant' ? (
+                          // AI 답변의 마크다운(굵게·목록)을 그린다. 원문 HTML은 그리지 않는 기본 설정.
+                          <div className="bubble-markdown">
+                            <Markdown>{text}</Markdown>
+                          </div>
+                        ) : (
+                          text
+                        )}
                       </div>
                     </div>
                     {candidates && <TurnCards candidates={candidates} renderCard={renderCard} onDetail={onDetail} navigate={navigate} />}

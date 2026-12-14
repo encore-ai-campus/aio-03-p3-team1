@@ -1970,6 +1970,34 @@ ul {
   max-width: 90%;
   white-space: pre-line;
 }
+.bubble-markdown {
+  white-space: normal;
+}
+.bubble-markdown > :first-child {
+  margin-top: 0;
+}
+.bubble-markdown > :last-child {
+  margin-bottom: 0;
+}
+.bubble-markdown p,
+.bubble-markdown ul,
+.bubble-markdown ol {
+  margin: 0 0 8px;
+}
+.bubble-markdown ul,
+.bubble-markdown ol {
+  padding-left: 20px;
+}
+.bubble-markdown ul {
+  list-style: disc;
+}
+.bubble-markdown ol {
+  list-style: decimal;
+}
+.bubble-markdown strong {
+  color: #33476f;
+  font-weight: 700;
+}
 .message.user .bubble {
   background: #d0dbf2;
   color: #3c5380;

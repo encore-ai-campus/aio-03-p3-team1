@@ -132,8 +132,10 @@ export default function App() {
     getConditions()
       .then((conditions) => {
         const loaded = fromConditions(conditions)
-        if (active && Object.keys(loaded).length)
-          setProfile((current) => ({ ...current, ...loaded }))
+        if (!active || !Object.keys(loaded).length) return
+        setProfile((current) => ({ ...current, ...loaded }))
+        // 내 프로필 화면도 서버에 저장된 값(나이 등)으로 채운다.
+        setMyProfile((current) => fromJudgeProfile({}, loaded, current))
       })
       .catch(() => {})
     getBenefitStates()
