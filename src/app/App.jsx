@@ -262,18 +262,53 @@ export default function App() {
       onStart={() => navigate('chat')}
     />
   )
+  // 신청 준비 알림: 일정에 담은 혜택 중 마감 전인 것, 마감이 가까운 순
+  const planned = savedData.scheduled
+    .map(findBenefit)
+    .filter((benefit) => benefit && (!benefit.due || dayCount(benefit.due) >= 0))
+    .sort((a, b) => dayCount(a.due) - dayCount(b.due))
+  const alerts = {
+    count: planned.length,
+    active: location.pathname === paths.plan,
+    onViewAll: () => navigate('plan'),
+    items: planned.slice(0, 5).map((benefit) => {
+      const days = benefit.due ? dayCount(benefit.due) : null
+      return {
+        key: benefit.id,
+        title: benefit.name,
+        urgent: days != null && days <= 3,
+        meta:
+          days == null
+            ? '마감일 원문 확인'
+            : (days === 0 ? '오늘 마감' : 'D-' + days) +
+              ' · ' +
+              benefit.due.slice(5).replace('-', '.') +
+              ' 마감',
+        onClick: () => setDetailId(benefit.id),
+      }
+    }),
+  }
+
   const userHeader = (
     <Header
       items={[
-        ['recommend', '추천 혜택'],
         ['chat', 'AI 맞춤상담'],
+        ['recommend', '추천 혜택'],
         ['explore', '혜택 탐색'],
-        ['saved', '저장한 혜택', savedData.saved.length],
-        ['plan', '신청 준비 일정'],
-        ['profile', '내 프로필'],
-      ].map(([view, label, badge]) => ({
+      ].map(([view, label]) => ({
         key: view,
         label,
+        active: location.pathname === paths[view],
+        onClick: () => navigate(view),
+      }))}
+      alerts={alerts}
+      accountItems={[
+        ['profile', '내 프로필', 'person'],
+        ['saved', '저장한 혜택', 'heart', savedData.saved.length],
+      ].map(([view, label, icon, badge]) => ({
+        key: view,
+        label,
+        icon,
         badge,
         active: location.pathname === paths[view],
         onClick: () => navigate(view),
