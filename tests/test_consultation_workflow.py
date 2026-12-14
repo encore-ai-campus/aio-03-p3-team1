@@ -10,7 +10,7 @@ from app.core.database import DatabaseUnavailable
 from app.features.consultations.answer import SearchTerm, openai_search_planner
 from app.features.consultations.conditions import prepare_conditions, search_topic
 from app.features.consultations.repository import trace_summary
-from app.features.consultations.schemas import ConsultationRequest, SourceResult
+from app.features.consultations.schemas import ConfirmedConditions, ConsultationRequest, PersonalConditions, SourceResult
 from app.features.consultations.workflow import LangGraphConsultationRunner
 from tests.trace_consultation import main as trace_main
 
@@ -54,6 +54,27 @@ class ConsultationWorkflowTests(TestCase):
         self.assertEqual(result.scope, "both")
         self.assertIn("personal.age_years", result.missing_fields)
         self.assertIn("business.employee_count", result.missing_fields)
+
+    def test_draft_detects_explicit_activity_status(self):
+        saved = ConfirmedConditions(personal=PersonalConditions(employment_status="seeking"))
+        for question, expected in (
+            ("난 서울살고 21살 대학생이야 내가 받을 혜택뭐있어", "student"),
+            ("지금 학교에 재학 중이에요.", "student"),
+            ("요즘 취업 준비 중이에요. 지원이 있나요?", "seeking"),
+            ("저는 회사에 다니고 있어요. 받을 혜택이 있나요?", "working"),
+            ("현재 재직 중입니다.", "working"),
+            ("지금 대학생이고 구직 중이에요.", "unknown"),
+        ):
+            with self.subTest(question=question):
+                draft = prepare_conditions(question, saved)
+                self.assertEqual(draft.suggested_conditions.personal.employment_status, expected)
+
+    def test_draft_does_not_treat_a_search_topic_as_the_users_status(self):
+        saved = ConfirmedConditions(personal=PersonalConditions(employment_status="working"))
+        for question in ("대학생 혜택 알려줘.", "대학생이 아니에요. 혜택 알려줘."):
+            with self.subTest(question=question):
+                draft = prepare_conditions(question, saved)
+                self.assertEqual(draft.suggested_conditions.personal.employment_status, "working")
 
     def test_draft_keeps_independently_stated_residence_and_business_location(self):
         response = prepare_conditions("서울특별시 관악구에 거주하고 마포구에서 가게를 운영합니다.")

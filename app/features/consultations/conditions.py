@@ -13,6 +13,15 @@ Scope = Literal["personal", "both"]
 BUSINESS_TERMS = ("가게", "사업자", "사업장", "음식점", "소상공인", "중소기업", "키오스크", "매출", "영업", "근로자", "창업", "업종")
 TOPICS = ("키오스크", "구직", "장학", "육아", "출산", "주거", "창업", "수출", "디지털", "보조기기")
 NUMBER_QUALIFIER = re.compile(r"\s*(?:이상|이하|미만|초과|정도|쯤|가량)")
+ACTIVITY_EXPRESSIONS = {
+    "seeking": r"구직자|구직\s*중|취업\s*준비\s*중|취준생",
+    "working": r"재직자|재직\s*중|직장인",
+    "student": r"대학원생|(?:대|초등|중|고등)?학생|재학\s*중",
+}
+ACTIVITY_ENDING = r"(?:이에요|예요|입니다|이야|인데|이고|이지만)(?=$|[\s,.!?])|(?=$|[,.!?])"
+WORKPLACE_STATEMENT = re.compile(
+    r"(?:회사|직장)에\s*(?:다녀(?:요)?|다닙니다|다니고\s*있(?:어요|습니다)?)(?=$|[\s,.!?])"
+)
 WORD_PARTICLE = re.compile(r"(?:이나|에게서|에게|에서는|에서|으로|까지|부터|[을를은는이가와과에로도만])$")
 COMMON_WORDS = set(BUSINESS_TERMS) | {
     "저는", "제가", "저희", "요즘", "최근", "지원", "지원금", "사업", "공고", "정책", "혜택",
@@ -79,6 +88,19 @@ def missing_fields(conditions: ConfirmedConditions | None, scope: Scope) -> list
     ]
 
 
+def draft_activity_status(question: str) -> str | None:
+    statuses = {
+        status
+        for status, expression in ACTIVITY_EXPRESSIONS.items()
+        if re.search(rf"(?<![가-힣])(?:{expression})(?:{ACTIVITY_ENDING})", question)
+    }
+    if WORKPLACE_STATEMENT.search(question):
+        statuses.add("working")
+    if len(statuses) > 1:
+        return "unknown"
+    return next(iter(statuses), None)
+
+
 def prepare_conditions(question: str, confirmed: ConfirmedConditions | None = None) -> ConditionDraft:
     confirmed = confirmed or ConfirmedConditions()
     scope = consultation_scope(question, confirmed)
@@ -87,8 +109,9 @@ def prepare_conditions(question: str, confirmed: ConfirmedConditions | None = No
     age = re.search(r"(?<!\d)(\d{1,3})\s*(?:살|세)", question)
     if age and int(age[1]) <= 130 and not NUMBER_QUALIFIER.match(question, age.end()):
         personal["age_years"] = int(age[1])
-    if "구직자" in question or "구직 중" in question:
-        personal["employment_status"] = "seeking"
+    activity_status = draft_activity_status(question)
+    if activity_status is not None:
+        personal["employment_status"] = activity_status
 
     residence, location = draft_locations(question, scope)
     if residence:
