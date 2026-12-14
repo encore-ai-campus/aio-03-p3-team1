@@ -8,7 +8,7 @@ import httpx
 from app.core.config import Settings
 from app.core.database import DatabaseUnavailable
 from app.features.collection.mapping import to_notice
-from app.features.collection.service_details import to_details
+from app.features.collection.service_details import to_bizinfo_details, to_details
 from app.features.notices.repository import SourceStatus
 from app.features.notices.schemas import Notice, SourceVersion
 from app.main import create_app
@@ -309,3 +309,40 @@ class ServiceDetailTests(TestCase):
 
     def test_empty_documents_and_non_web_urls_are_dropped(self):
         self.assertEqual(to_details({"구비서류": "해당없음", "온라인신청사이트URL": "방문 신청"}), ([], None))
+
+    def test_headings_and_rules_are_not_checklist_items(self):
+        documents, _ = to_details({"구비서류": (
+            "○ 공통서류\n - 주민등록등본 1부\n  * 성함이 일치해야 함\n"
+            "○ 유의사항\n - 간이영수증 불인정, 이사, 중개보수 등 비용임을 확인할 수 있어야 함"
+        )})
+        self.assertEqual(
+            [(d["title"], d["kind"], d.get("group")) for d in documents],
+            [("주민등록등본 1부", "submit", "공통서류"), ("성함이 일치해야 함", "note", "공통서류"),
+             ("간이영수증 불인정, 이사, 중개보수 등 비용임을 확인할 수 있어야 함", "note", "유의사항")],
+        )
+
+    def test_documents_for_some_applicants_are_optional(self):
+        documents, _ = to_details({"구비서류": (
+            "○ 공통서류\n - 주민등록등본 1부\n - (카드결제인 경우) 카드영수증, 카드전표\n"
+            "본인명의 통장 사용불가인 경우 추가 제출서류\n1. 제3자 명의 통장사본"
+        )})
+        self.assertEqual(
+            [(d["title"], d.get("optional", False)) for d in documents],
+            [("주민등록등본 1부", False), ("(카드결제인 경우) 카드영수증", True), ("카드전표", True),
+             ("제3자 명의 통장사본", True)],
+        )
+
+    def test_bizinfo_attachments_become_forms_with_application_forms_first(self):
+        documents, url = to_bizinfo_details({
+            "fileNm": "참여제한 업종.hwpx@신청서식.hwpx",
+            "flpthNm": "https://bizinfo.go.kr/f?sn=1@https://bizinfo.go.kr/f?sn=2",
+            "printFileNm": "모집 공고.hwpx", "printFlpthNm": "https://bizinfo.go.kr/f?sn=0",
+            "rceptEngnHmpgUrl": None,
+        })
+        self.assertEqual(
+            [(d["title"], d["group"], d["url"][-4:]) for d in documents],
+            [("신청서식.hwpx", "신청 서식", "sn=2"), ("참여제한 업종.hwpx", "참고 자료", "sn=1"),
+             ("모집 공고.hwpx", "공고문", "sn=0")],
+        )
+        self.assertTrue(all(d["kind"] == "form" for d in documents))
+        self.assertIsNone(url)

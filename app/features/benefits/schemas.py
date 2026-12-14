@@ -36,9 +36,12 @@ def parse_benefit_id(benefit_id: str) -> tuple[Source, str] | None:
 class BenefitDocument(BaseModel):
     id: str
     title: str
-    # submit: 직접 제출 · official: 공무원이 확인 · consent: 본인 동의 후 확인
-    kind: Literal["submit", "official", "consent"] = "submit"
+    # submit: 직접 제출 · official: 공무원이 확인 · consent: 본인 동의 후 확인 · note: 서류가 아닌 유의사항 · form: 기업마당 첨부 서식(url로 내려받기)
+    kind: Literal["submit", "official", "consent", "note", "form"] = "submit"
     group: str | None = None
+    # 해당되는 사람만 내는 서류("(카드결제인 경우) …", "추가 제출서류" 묶음 등)
+    optional: bool = False
+    url: str | None = None
 
 
 class BenefitItem(BaseModel):
