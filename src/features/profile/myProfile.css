@@ -309,3 +309,28 @@
     transition: none;
   }
 }
+.rc-stats .good b {
+  color: var(--success);
+}
+.rc-stats .hot {
+  background: var(--danger-soft);
+  border-color: #f3c4c6;
+}
+.rc-stats .hot b {
+  color: var(--danger);
+}
+.rc-more {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+.rc-more:hover {
+  background: var(--primary-soft);
+}
