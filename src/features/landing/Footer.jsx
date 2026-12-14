@@ -1,3 +1,5 @@
+import { BrandName } from '../../shared/Brand.jsx'
+
 export default function Footer({ onNavigate, onScroll, onInfo }) {
   return (
     <footer className="footer">
@@ -5,16 +7,7 @@ export default function Footer({ onNavigate, onScroll, onInfo }) {
         <div className="footer-grid">
           <div className="footer-intro">
             <div className="footer-brand">
-              혜택지킴이{' '}
-              <span
-                style={{
-                  color: 'var(--coral)',
-                  fontSize: '14px',
-                  marginLeft: '4px',
-                }}
-              >
-                AI
-              </span>
+              <BrandName />
             </div>
             <p>
               나에게 필요한 기회를 찾고,

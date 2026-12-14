@@ -1,4 +1,12 @@
 import Icon from '../../shared/Icon.jsx'
+import { brand } from '../../shared/Brand.jsx'
+
+// 상담이 실제로 거치는 단계(기존 상담 흐름)를 설명하는 예시. 실시간 상태가 아니다.
+const processSteps = [
+  ['상황 파악', '대화로 내 조건을 확인해요'],
+  ['공고 조건 대조', '조건을 공고 기준과 비교해요'],
+  ['결과·신청 준비', '서류와 일정까지 정리해요'],
+]
 
 export default function HomePage({
   children,
@@ -11,45 +19,62 @@ export default function HomePage({
   return (
     <div className="view active" id="view-home">
       <section className="hero">
-        <div className="container">
-          <p className="hero-eyebrow">내 일상에 필요한 지원, 혜택지킴이 AI</p>
+        <div className="container hero-inner">
+          <p className="hero-badge">
+            <Icon name="spark" />
+            {brand.tagline}
+          </p>
           <h1>
             당신의 다음 시작에,
-            <br />꼭 맞는 혜택을 찾아요
+            <br />
+            <span className="hero-accent">꼭 맞는 혜택을 찾아요.</span>
           </h1>
           <p className="hero-copy">
-            취업을 준비하는 나에게도, 가게를 지키는 사장님에게도.
+            지금의 상황을 말하면 받을 수 있는 혜택을 찾고,{' '}
             <br />
-            지금의 상황을 말하면 필요한 혜택부터 신청 준비까지
-            <br />
-            하나씩 함께 확인해 드려요.
+            조건 확인부터 신청 준비까지 하나씩 함께 정리해 드려요.
           </p>
           <div className="hero-actions">
             <button
               type="button"
               className="btn"
-              onClick={() => onNavigate('explore')}
+              onClick={() => onNavigate('chat')}
             >
-              내 혜택 찾아보기
+              AI 상담 시작하기 <span aria-hidden="true">→</span>
             </button>
             <button
               type="button"
-              className="btn ghost"
+              className="btn outline strong"
               onClick={() => onScroll('how')}
             >
-              이용 방법 보기
+              서비스 알아보기
             </button>
           </div>
-        </div>
-        <div className="hero-caption">
-          <div className="hero-status">
-            <span>나를 위한 혜택</span>
-            <span>사장님 지원</span>
-            <span>신청 준비까지</span>
+          <div className="process-card">
+            <div className="process-head">
+              <strong>AI 상담 진행 과정</strong>
+              <span className="process-tag">예시 흐름</span>
+            </div>
+            <ol className="process-steps">
+              {processSteps.map(([title, text], index) => (
+                <li key={title}>
+                  <strong>
+                    <span>{String(index + 1).padStart(2, '0')}</span>
+                    {title}
+                  </strong>
+                  <p>{text}</p>
+                </li>
+              ))}
+            </ol>
+            <button
+              type="button"
+              className="process-next"
+              aria-label="이용 방법으로 이동"
+              onClick={() => onScroll('how')}
+            >
+              <Icon name="chevron" />
+            </button>
           </div>
-          <button type="button" onClick={() => onScroll('how')}>
-            스크롤해서 알아보기 <Icon name="chevron" />
-          </button>
         </div>
       </section>
       <div className="intro-strip">
@@ -356,7 +381,7 @@ export default function HomePage({
               <p
                 style={{
                   fontSize: '14px',
-                  color: '#b3947a',
+                  color: '#7a8db3',
                   margin: '0 0 17px',
                 }}
               >
@@ -392,7 +417,7 @@ export default function HomePage({
               <p
                 style={{
                   fontSize: '12px',
-                  color: '#b59a83',
+                  color: '#8394b5',
                   margin: '16px 0 0',
                 }}
               >
@@ -542,7 +567,7 @@ export default function HomePage({
           </div>
         </div>
       </section>
-      <section className="container recommended">
+      <section className="container recommended" id="recommended">
         <div className="section-heading">
           <div>
             <p className="section-eyebrow">미리 만나보는 혜택</p>
@@ -564,7 +589,7 @@ export default function HomePage({
           일정이 아닙니다.
         </p>
       </section>
-      <section className="container faq-section">
+      <section className="container faq-section" id="faq">
         <div className="faq-layout">
           <div>
             <p className="section-eyebrow">궁금한 점이 있으신가요?</p>
