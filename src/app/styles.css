@@ -2357,6 +2357,74 @@ dialog::backdrop {
   accent-color: var(--primary);
   flex: none;
 }
+.doc-list label.checked {
+  border-color: #b9c9f5;
+  background: #f3f6ff;
+  color: #1f2d4d;
+}
+.doc-list label.checked span {
+  text-decoration: line-through;
+  text-decoration-color: #9db0e0;
+}
+.doc-row {
+  display: grid;
+  gap: 6px;
+}
+.doc-group {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #33456b;
+}
+.doc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.doc-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.doc-count.done {
+  color: #12805c;
+}
+.doc-progress {
+  height: 6px;
+  border-radius: 99px;
+  background: #e6ebf6;
+  margin: 4px 0 12px;
+  overflow: hidden;
+}
+.doc-progress span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+.doc-nopaper {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f4f7fc;
+  font-size: 13px;
+  color: #5d6f93;
+  display: grid;
+  gap: 4px;
+}
+.doc-nopaper strong {
+  color: #1f2d4d;
+}
+.doc-nopaper ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.btn.ready {
+  background: #12805c;
+  box-shadow: 0 6px 16px rgba(18, 128, 92, 0.25);
+}
 .detail-actions {
   display: flex;
   gap: 10px;

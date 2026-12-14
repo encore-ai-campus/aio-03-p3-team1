@@ -112,6 +112,9 @@ const clean = (value) =>
         .join(' · ')
     : ''
 
+const submitDocuments = (item) =>
+  (item.documents ?? []).filter((document) => (document.kind ?? 'submit') === 'submit')
+
 export function toBenefit(item) {
   const [, category, visual] = categoryMap.find(([pattern]) =>
     pattern.test(item.category ?? ''),
@@ -134,8 +137,16 @@ export function toBenefit(item) {
     conditions: [],
     serverVerdict: toVerdict(item.verdict),
     serverChecks: item.checks ?? [],
-    docs: (item.documents ?? []).map((document) => document.title),
-    documentIds: (item.documents ?? []).map((document) => document.id),
+    // 직접 내야 하는 서류만 체크리스트로, 공무원이 확인하는 서류는 따로 보여 준다.
+    documents: (item.documents ?? []).map((document) => ({
+      id: document.id,
+      title: document.title,
+      kind: document.kind ?? 'submit',
+      group: document.group ?? null,
+    })),
+    docs: submitDocuments(item).map((document) => document.title),
+    documentIds: submitDocuments(item).map((document) => document.id),
+    applyUrl: item.apply_url ?? null,
     source: item.source,
     sourceName: item.source === 'bizinfo' ? '기업마당' : '정부24',
     target: clean(item.target),
