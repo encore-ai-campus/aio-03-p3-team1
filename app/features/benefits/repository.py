@@ -3,6 +3,7 @@ import re
 from app.core.database import Database
 from app.core.regions import eligible_notice_regions
 from app.features.benefits.matching import assess_conditions, condition_location, location_rank_token
+from app.features.benefits.recommend import PERSONAL_TARGETS, Recommendation, plan_recommendation, recommendation_checks
 from app.features.benefits.queries import (
     IMPORTED_NOTICES,
     IMPORTED_SNAPSHOTS,
@@ -54,10 +55,15 @@ def _source_result(snapshot: dict, count: int) -> SourceResult:
     )
 
 
-def _benefit(row: dict, snapshot: dict, conditions: ConfirmedConditions | None) -> BenefitItem:
+def _benefit(
+    row: dict, snapshot: dict, conditions: ConfirmedConditions | None, plan: Recommendation | None = None,
+) -> BenefitItem:
     source = row["source"]
     criteria = row["criteria"]
     verdict, checks = assess_conditions(source, criteria if isinstance(criteria, dict) else {}, conditions)
+    if plan is not None and not criteria:
+        # Imported notices have no criteria: show only what the recommendation checked.
+        checks = recommendation_checks(plan, row)
     freshness = "previous" if row.get("archived", False) else _freshness(snapshot)
     return BenefitItem(
         **row,
@@ -75,12 +81,13 @@ class PostgresBenefitCatalog:
         self, *, source: Source | None = None, query: str | None = None, category: str | None = None,
         sort: BenefitSort = "deadline", page: int = 1, page_size: int = 20,
         conditions: ConfirmedConditions | None = None, verdict: Verdict | None = None,
-        restrict_region: bool = False,
+        restrict_region: bool = False, recommend: bool = False,
     ) -> BenefitPage:
         sources = [source] if source else list(KIND_BY_SOURCE)
         offset = (page - 1) * page_size
         counts: dict[Source, int] = {}
         items = []
+        plan: Recommendation | None = None
         with self._database.connection() as connection:
             connection.execute(READ_ONLY)
             snapshots = {row["source"]: row for row in connection.execute(SOURCE_SNAPSHOTS, (sources,)).fetchall()}
@@ -112,12 +119,38 @@ class PostgresBenefitCatalog:
                     allowed = eligible_notice_regions(location, (row["region"] for row in regions))
                     notices += " and selected.region = any(%s::text[])"
                     params.append(allowed)
+                if recommend and source and conditions:
+                    regions = connection.execute(
+                        "select distinct region from public.notice where region is not null",
+                    ).fetchall()
+                    plan = plan_recommendation(source, conditions, (row["region"] for row in regions))
+                    notices += " and not selected.is_closed"
+                    if plan.allowed_regions is not None:
+                        notices += " and (selected.region is null or selected.region = any(%s::text[]))"
+                        params.append(plan.allowed_regions)
+                    if plan.personal_target:
+                        notices += (
+                            " and exists (select 1 from unnest(%s::text[]) as wanted(target)"
+                            " where strpos(coalesce(selected.target, ''), wanted.target) > 0)"
+                        )
+                        params.append(list(PERSONAL_TARGETS))
                 order_by = SORT_SQL.get(sort, SORT_SQL["deadline"])
                 locality = location_rank_token(source, conditions) if source and sort == "match" else None
                 sort_params = ()
                 if locality:
                     order_by = f"(strpos(coalesce(selected.region, ''), %s) > 0) desc, {order_by}"
                     sort_params = (locality,)
+                if plan is not None:
+                    # 시군구 일치 > 시도 일치 > 전국·지역 없음, then condition keywords, then deadline.
+                    order_by = (
+                        "case when selected.region = any(%s::text[]) then 0"
+                        " when selected.region = any(%s::text[]) then 1 else 2 end,"
+                        " (select count(*) from unnest(%s::text[]) as keyword(word)"
+                        " where strpos(lower(concat_ws(' ', selected.title, selected.summary, selected.category)),"
+                        " lower(keyword.word)) > 0) desc,"
+                        f" {SORT_SQL['deadline']}"
+                    )
+                    sort_params = (plan.local_regions, plan.province_regions, plan.keywords)
                 select = f"select selected.* {notices} order by {order_by}"
                 counts = {
                     row["source"]: row["count"] for row in connection.execute(
@@ -125,7 +158,7 @@ class PostgresBenefitCatalog:
                     ).fetchall()
                 }
                 rows = connection.execute(select + " limit %s offset %s", (*params, *sort_params, page_size, offset)).fetchall()
-                items = [_benefit(row, snapshots[row["source"]], conditions) for row in rows]
+                items = [_benefit(row, snapshots[row["source"]], conditions, plan) for row in rows]
         return BenefitPage(
             items=items, total=sum(counts.values()), page=page, page_size=page_size,
             sources=[_source_result(snapshot, counts.get(src, 0)) for src, snapshot in snapshots.items()],
