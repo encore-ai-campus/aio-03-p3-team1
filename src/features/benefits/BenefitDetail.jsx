@@ -66,6 +66,8 @@ export default function BenefitDetail({
   )
   // 서류가 아니라 지켜야 할 내용(유의사항)은 체크하지 않고 읽어 보게 한다.
   const notes = (item.documents ?? []).filter((document) => document.kind === 'note')
+  // 기업마당: 제출서류가 첨부 서식 안에 있어 서식 파일을 바로 내려받게 한다.
+  const forms = (item.documents ?? []).filter((document) => document.kind === 'form' && document.url)
   const ready = required.length > 0 && requiredChecked === required.length
   const percent = required.length ? Math.round((requiredChecked / required.length) * 100) : 0
   const real = Boolean(item.source)
@@ -273,6 +275,31 @@ export default function BenefitDetail({
             </div>
           </details>
         )}
+        {forms.length > 0 && (
+          <div className="doc-forms">
+            <p className="doc-forms-note">
+              기업마당 공고는 제출서류가 첨부 서식 안에 있어요. 신청 서식을 내려받아 작성하세요.
+            </p>
+            {forms.map((form, index) => (
+              <div key={form.id} className="doc-row">
+                {form.group && form.group !== forms[index - 1]?.group && (
+                  <p className="doc-group">{form.group}</p>
+                )}
+                <a className="doc-form" href={form.url} target="_blank" rel="noopener noreferrer">
+                  <Icon name="file" />
+                  <span>{form.title}</span>
+                  <em>내려받기</em>
+                </a>
+              </div>
+            ))}
+            {item.applyMethod && (
+              <p className="doc-apply-method">
+                <strong>접수 방법</strong>
+                {item.applyMethod}
+              </p>
+            )}
+          </div>
+        )}
         {noPaper.length > 0 && (
           <div className="doc-nopaper">
             <strong>따로 안 내도 돼요</strong>
@@ -301,7 +328,9 @@ export default function BenefitDetail({
               ? required.length
                 ? `필수 서류를 다 챙기면 바로 신청할 수 있어요.${real ? ' 심사 중에 추가 서류를 요청받을 수 있어요.' : ' · 예시 체크리스트'}`
                 : '모두 해당되는 사람만 내는 서류예요. 내 상황에 맞는 것만 준비하세요.'
-              : '이 공고는 서류 정보가 없어요. 공고 원문에서 확인해 주세요.'}
+              : forms.length
+                ? '서식을 작성해 접수 방법대로 제출하세요. 자세한 자격은 공고문에서 확인해 주세요.'
+                : '이 공고는 서류 정보가 없어요. 공고 원문에서 확인해 주세요.'}
         </p>
       </section>
       <div className="detail-actions">

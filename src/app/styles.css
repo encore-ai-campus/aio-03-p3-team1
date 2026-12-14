@@ -2511,6 +2511,62 @@ dialog::backdrop {
 .doc-optional[open] summary {
   margin-bottom: 10px;
 }
+.doc-forms {
+  display: grid;
+  gap: 8px;
+}
+.doc-forms-note {
+  margin: 0;
+  font-size: 13px;
+  color: #5d6f93;
+}
+.doc-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid #cfd8ea;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #1f2d4d;
+  text-decoration: none;
+}
+.doc-form:hover {
+  border-color: var(--primary);
+  background: #f6f8ff;
+}
+.doc-form .icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--primary);
+}
+.doc-form span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doc-form em {
+  margin-left: auto;
+  flex: none;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--primary);
+}
+.doc-apply-method {
+  margin: 4px 0 0;
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: #f4f7fc;
+  font-size: 13px;
+  color: #3c4d70;
+  white-space: pre-line;
+}
+.doc-apply-method strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #1f2d4d;
+}
 .btn.ready {
   background: #12805c;
   box-shadow: 0 6px 16px rgba(18, 128, 92, 0.25);
