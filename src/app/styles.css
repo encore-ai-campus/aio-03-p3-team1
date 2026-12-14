@@ -2421,6 +2421,25 @@ dialog::backdrop {
   margin: 4px 0 0;
   padding-left: 18px;
 }
+.doc-notes {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: #fff8e6;
+  font-size: 13px;
+  color: #6b5a2e;
+}
+.doc-notes summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #7a5b00;
+}
+.doc-notes ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
 .btn.ready {
   background: #12805c;
   box-shadow: 0 6px 16px rgba(18, 128, 92, 0.25);

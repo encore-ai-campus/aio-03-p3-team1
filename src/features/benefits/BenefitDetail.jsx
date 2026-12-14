@@ -39,7 +39,11 @@ export default function BenefitDetail({
     title,
     group: item.documents?.find((document) => document.id === docKey(index))?.group ?? null,
   }))
-  const noPaper = (item.documents ?? []).filter((document) => document.kind !== 'submit')
+  const noPaper = (item.documents ?? []).filter(
+    (document) => document.kind === 'official' || document.kind === 'consent',
+  )
+  // 서류가 아니라 지켜야 할 내용(유의사항)은 체크하지 않고 읽어 보게 한다.
+  const notes = (item.documents ?? []).filter((document) => document.kind === 'note')
   const ready = checklist.length > 0 && checkedCount === checklist.length
   const percent = checklist.length ? Math.round((checkedCount / checklist.length) * 100) : 0
   const real = Boolean(item.source)
@@ -261,6 +265,16 @@ export default function BenefitDetail({
               ))}
             </ul>
           </div>
+        )}
+        {notes.length > 0 && (
+          <details className="doc-notes">
+            <summary>알아 두세요 · 유의사항 {notes.length}개</summary>
+            <ul>
+              {notes.map((note) => (
+                <li key={note.id}>{note.title}</li>
+              ))}
+            </ul>
+          </details>
         )}
         <p className="progress-copy" style={{ marginTop: 10 }}>
           {ready
