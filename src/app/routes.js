@@ -4,6 +4,8 @@ export const paths = {
   home: '/',
   login: '/login',
   app: '/app',
+  recommend: '/app',
+  profile: '/app/profile',
   explore: '/app/explore',
   chat: '/app/chat',
   saved: '/app/saved',

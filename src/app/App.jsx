@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Route, Routes, useLocation, useNavigate } from 'react-router'
 import { paths } from './routes.js'
 import PublicLayout, { NotFoundPage } from './layouts/PublicLayout.jsx'
 import UserLayout from './layouts/UserLayout.jsx'
@@ -18,6 +18,13 @@ import ChatPage from '../features/consultation/ChatPage.jsx'
 import { useConsultation } from '../features/consultation/useConsultation.js'
 import ProfileDialog from '../features/profile/ProfileDialog.jsx'
 import { initialProfile } from '../features/profile/profileData.js'
+import MyProfilePage from '../features/profile/MyProfilePage.jsx'
+import RecommendPage from '../features/profile/RecommendPage.jsx'
+import {
+  readMyProfile,
+  toJudgeProfile,
+  writeMyProfile,
+} from '../features/profile/benefitProfile.js'
 import { PlanPage, SavedPage } from '../features/planning/PlanningPages.jsx'
 import {
   initialSavedData,
@@ -59,7 +66,13 @@ export default function App() {
   const [kind, setKind] = useState('personal')
   const [mode, setMode] = useState('normal')
   const [filters, setFilters] = useState(initialFilters)
-  const [profile, setProfile] = useState(initialProfile)
+  const [myProfile, setMyProfile] = useState(() =>
+    readMyProfile(browserStorage()),
+  )
+  const [profile, setProfile] = useState(() => ({
+    ...initialProfile,
+    ...toJudgeProfile(myProfile),
+  }))
   const [savedData, setSavedData] = useState(() =>
     readSavedData(browserStorage(), Object.keys(byId)),
   )
@@ -184,6 +197,15 @@ export default function App() {
     showToast('입력한 조건을 반영했어요.')
   }
 
+  // 내 프로필 저장: 이 브라우저에 보관하고, 탐색·상담에서 쓰는 조건에도 반영한다.
+  function saveMyProfile(next) {
+    setMyProfile(next)
+    writeMyProfile(browserStorage(), next)
+    setProfile((current) => ({ ...current, ...toJudgeProfile(next) }))
+    showToast('프로필을 저장했어요. 맞춤 추천을 다시 골랐어요.')
+    navigate('recommend')
+  }
+
   function renderCard(benefit) {
     return (
       <BenefitCard
@@ -219,10 +241,12 @@ export default function App() {
   const userHeader = (
     <Header
       items={[
+        ['recommend', '추천 혜택'],
         ['chat', 'AI 맞춤상담'],
         ['explore', '혜택 탐색'],
         ['saved', '저장한 혜택', savedData.saved.length],
         ['plan', '신청 준비 일정'],
+        ['profile', '내 프로필'],
       ].map(([view, label, badge]) => ({
         key: view,
         label,
@@ -271,7 +295,31 @@ export default function App() {
           path="app"
           element={<UserLayout header={userHeader} footer={footer} />}
         >
-          <Route index element={<Navigate to={paths.explore} replace />} />
+          <Route
+            index
+            element={
+              <RecommendPage
+                myProfile={myProfile}
+                judgeProfile={profile}
+                renderCard={renderCard}
+                onEdit={() => navigate('profile')}
+                onExplore={() => navigate('explore')}
+                onChat={() => navigate('chat')}
+              />
+            }
+          />
+          <Route
+            path="profile"
+            element={
+              <MyProfilePage
+                key={JSON.stringify(myProfile)}
+                profile={myProfile}
+                email="로그인 연결 전 · 이 브라우저에 저장돼요"
+                onSave={saveMyProfile}
+                onCancel={() => navigate('recommend')}
+              />
+            }
+          />
           <Route
             path="explore"
             element={
