@@ -8,7 +8,8 @@ import DemoSwitcher from './layouts/DemoSwitcher.jsx'
 import LoginPage from '../features/auth/LoginPage.jsx'
 import Header from '../features/landing/Header.jsx'
 import Footer from '../features/landing/Footer.jsx'
-import HomePage from '../features/landing/HomePage.jsx'
+import HomePage, { BriefingCard } from '../features/landing/HomePage.jsx'
+import { useBriefing } from '../features/profile/useRecommendations.js'
 import { info } from '../features/landing/info.js'
 import ExplorePage from '../features/benefits/ExplorePage.jsx'
 import BenefitCard from '../features/benefits/BenefitCard.jsx'
@@ -34,7 +35,7 @@ import { isDemoMode } from '../shared/config.js'
 import ChatPage from '../features/consultation/ChatPage.jsx'
 import { useConsultation } from '../features/consultation/useConsultation.js'
 import ProfileDialog from '../features/profile/ProfileDialog.jsx'
-import { initialProfile } from '../features/profile/profileData.js'
+import { formatProfileValue, initialProfile } from '../features/profile/profileData.js'
 import MyProfilePage from '../features/profile/MyProfilePage.jsx'
 import RecommendPage from '../features/profile/RecommendPage.jsx'
 import {
@@ -379,16 +380,102 @@ export default function App() {
       onStart={() => navigate('chat')}
     />
   )
+  // ── 오늘의 줍줍: 찾아보지 않아도 줍줍이 먼저 알려 주는 것 ─────────
+  const briefing = useBriefing({
+    enabled: online && notices.source === 'api',
+    userId: auth.user?.id ?? null,
+    kinds: myProfile.isBusiness ? ['personal', 'business'] : ['personal'],
+    refreshKey: (auth.user?.id ?? 'guest') + ':' + notices.version,
+  })
+  // 저장하거나 일정에 담은 혜택 중 7일 안에 마감되는 것 + 남은 필수 서류
+  const deadlines = [...new Set([...savedData.saved, ...savedData.scheduled])]
+    .map(findBenefit)
+    .filter((benefit) => benefit?.due && dayCount(benefit.due) >= 0 && dayCount(benefit.due) <= 7)
+    .sort((a, b) => dayCount(a.due) - dayCount(b.due))
+    .slice(0, 3)
+    .map((benefit) => {
+      const keys = benefit.docs
+        .map((_, index) => index)
+        .filter((index) => !benefit.docOptional?.[index])
+        .map((index) => benefit.documentIds?.[index] ?? index)
+      const checkedDocs = savedData.docs[benefit.id] ?? {}
+      return {
+        id: benefit.id,
+        name: benefit.name,
+        days: dayCount(benefit.due),
+        total: keys.length,
+        left: keys.filter((key) => !checkedDocs[key]).length,
+      }
+    })
+  // 비어 있으면 판정이 '확인 필요'로 남는 조건 하나를 먼저 채우도록 권한다.
+  const missingLabels = { income: '가구 소득 구간', household: '가구 형태', housing: '주거 상태', job: '현재 상태' }
+  const missing = Object.keys(missingLabels).find(
+    (key) => !profile[key] || profile[key] === 'unknown',
+  )
+  const needCount = briefing.items.filter((item) => item.serverVerdict === 'need').length
+  const tip = missing
+    ? {
+        title: `${missingLabels[missing]}만 알려 주면 판정이 더 정확해져요`,
+        text: needCount
+          ? `추천 지원 중 ${needCount}건이 아직 '확인 필요'예요. 내 프로필에서 바로 채울 수 있어요.`
+          : '내 프로필에서 바로 채울 수 있어요.',
+      }
+    : null
+  const today = new Date()
+  const briefingCard = online && (
+    <BriefingCard
+      dateText={`${today.getMonth() + 1}월 ${today.getDate()}일`}
+      chips={[
+        profile.age && profile.age + '세',
+        profile.region,
+        profile.job && profile.job !== 'unknown' && formatProfileValue('job', profile.job),
+      ].filter(Boolean)}
+      loading={briefing.loading}
+      firstVisit={briefing.firstVisit}
+      fresh={briefing.fresh}
+      deadlines={deadlines}
+      tip={tip}
+      onDetail={setDetailId}
+      onViewNew={() => {
+        briefing.markSeen()
+        document.getElementById('view-recommend')?.scrollIntoView({ behavior: 'smooth' })
+      }}
+      onPlan={() => navigate('plan')}
+      onTip={() => navigate('profile')}
+    />
+  )
+
   // 신청 준비 알림: 일정에 담은 혜택 중 마감 전인 것, 마감이 가까운 순
   const planned = savedData.scheduled
     .map(findBenefit)
     .filter((benefit) => benefit && (!benefit.due || dayCount(benefit.due) >= 0))
     .sort((a, b) => dayCount(a.due) - dayCount(b.due))
+  // 🔔 알림: 새로 맞는 지원 → 마감 임박 → 일정 → 조건 채우기 순
+  const freshAlerts = briefing.fresh.slice(0, 3).map((benefit) => ({
+    key: 'new-' + benefit.id,
+    title: (briefing.firstVisit ? '맞는 지원 · ' : '새로 맞는 지원 · ') + benefit.name,
+    meta: benefit.due ? benefit.due.slice(5).replace('-', '.') + ' 마감' : benefit.value,
+    fresh: true,
+    onClick: () => setDetailId(benefit.id),
+  }))
+  const urgentIds = new Set(deadlines.map((deadline) => deadline.id))
+  const deadlineAlerts = deadlines.map((deadline) => ({
+    key: 'due-' + deadline.id,
+    title: (deadline.days === 0 ? '오늘 마감 · ' : `D-${deadline.days} · `) + deadline.name,
+    meta: deadline.total ? `필수 서류 ${deadline.left}개 남음` : '서류는 원문 확인',
+    urgent: true,
+    onClick: () => setDetailId(deadline.id),
+  }))
   const alerts = {
-    count: planned.length,
+    title: online ? '알림' : '신청 준비 일정',
+    count: online ? briefing.fresh.length + deadlines.length : planned.length,
     active: location.pathname === paths.plan,
     onViewAll: () => navigate('plan'),
-    items: planned.slice(0, 5).map((benefit) => {
+    onReadAll: online && briefing.fresh.length ? briefing.markSeen : null,
+    items: [
+      ...freshAlerts,
+      ...deadlineAlerts,
+      ...planned.filter((benefit) => !urgentIds.has(benefit.id)).slice(0, 3).map((benefit) => {
       const days = benefit.due ? dayCount(benefit.due) : null
       return {
         key: benefit.id,
@@ -404,6 +491,10 @@ export default function App() {
         onClick: () => setDetailId(benefit.id),
       }
     }),
+      ...(online && tip
+        ? [{ key: 'tip', title: '조건 채우기 · ' + missingLabels[missing], meta: tip.text, onClick: () => navigate('profile') }]
+        : []),
+    ],
   }
 
   const userHeader = (
@@ -477,6 +568,8 @@ export default function App() {
           <Route
             index
             element={
+              <>
+              {briefingCard}
               <RecommendPage
                 myProfile={myProfile}
                 judgeProfile={profile}
@@ -487,6 +580,7 @@ export default function App() {
                 live={notices.source === 'api'}
                 refreshKey={(auth.user?.id ?? 'guest') + ':' + notices.version}
               />
+              </>
             }
           />
           <Route

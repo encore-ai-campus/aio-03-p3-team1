@@ -688,3 +688,115 @@ export default function HomePage({
     </div>
   )
 }
+
+// 로그인한 사용자에게 줍줍이 먼저 알려 주는 '오늘의 줍줍' 카드 (로그인 후 첫 화면 맨 위)
+export function BriefingCard({
+  dateText,
+  chips,
+  loading,
+  firstVisit,
+  fresh,
+  deadlines,
+  tip,
+  onDetail,
+  onViewNew,
+  onPlan,
+  onTip,
+}) {
+  const nothing = !loading && !fresh.length && !deadlines.length && !tip
+  return (
+    <section className="container briefing" aria-label="오늘의 줍줍">
+      <div className="briefing-card">
+        <div className="briefing-head">
+          <h2>오늘의 줍줍</h2>
+          <span>
+            {dateText}
+            {chips.length > 0 && ' · ' + chips.join(' · ')}
+          </span>
+        </div>
+        <p className="briefing-sub">
+          {loading
+            ? '줍줍이 내 조건으로 새 공고를 살펴보고 있어요…'
+            : firstVisit
+              ? '내 조건으로 지금 받을 수 있는 지원을 모아 봤어요.'
+              : '지난 방문 이후 줍줍이 대신 살펴봤어요.'}
+        </p>
+        <div className="briefing-list">
+          {fresh.length > 0 && (
+            <div className="briefing-item">
+              <div className="briefing-row">
+                <Icon name="spark" />
+                <strong>
+                  {firstVisit ? '내 조건에 맞는 지원' : '내 조건에 새로 맞는 지원'}{' '}
+                  {fresh.length}건
+                </strong>
+                <span className="briefing-pill accent">
+                  {firstVisit ? '지금 맞음' : '새로 맞음'}
+                </span>
+              </div>
+              <p>
+                {fresh.slice(0, 3).map((item, index) => (
+                  <span key={item.id}>
+                    {index > 0 && ' · '}
+                    <button type="button" onClick={() => onDetail(item.id)}>
+                      {item.name}
+                    </button>
+                  </span>
+                ))}
+                {fresh.length > 3 && ` 외 ${fresh.length - 3}건`}
+              </p>
+            </div>
+          )}
+          {deadlines.map((deadline) => (
+            <div className="briefing-item urgent" key={deadline.id}>
+              <div className="briefing-row">
+                <Icon name="clock" />
+                <button type="button" onClick={() => onDetail(deadline.id)}>
+                  <strong>
+                    {deadline.name} {deadline.days === 0 ? '오늘 마감' : '마감 D-' + deadline.days}
+                  </strong>
+                </button>
+                <span className="briefing-pill danger">마감 임박</span>
+              </div>
+              <p>
+                {deadline.total
+                  ? deadline.left
+                    ? `필수 서류 ${deadline.total}개 중 ${deadline.left}개 남았어요`
+                    : '필수 서류를 다 챙겼어요. 바로 신청해 보세요'
+                  : '서류는 공고 원문에서 확인해 주세요'}
+              </p>
+            </div>
+          ))}
+          {tip && (
+            <div className="briefing-item">
+              <div className="briefing-row">
+                <Icon name="person" />
+                <button type="button" onClick={onTip}>
+                  <strong>{tip.title}</strong>
+                </button>
+              </div>
+              <p>{tip.text}</p>
+            </div>
+          )}
+          {nothing && (
+            <p className="briefing-empty">
+              오늘은 새로 알릴 소식이 없어요. 새 공고가 내 조건에 맞으면 여기서 먼저 알려
+              드릴게요.
+            </p>
+          )}
+        </div>
+        <div className="briefing-actions">
+          {fresh.length > 0 && (
+            <button type="button" className="btn" onClick={onViewNew}>
+              {firstVisit ? '추천 지원 보기' : `새 지원 ${fresh.length}건 보기`}
+            </button>
+          )}
+          <button type="button" className="btn outline" onClick={onPlan}>
+            <Icon name="calendar" />
+            신청 준비 일정
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}

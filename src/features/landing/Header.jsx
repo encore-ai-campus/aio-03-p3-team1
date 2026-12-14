@@ -136,7 +136,7 @@ export default function Header({
                   type="button"
                   ref={alertsToggle}
                   className={'bell' + (alerts.active ? ' active' : '')}
-                  aria-label={`신청 준비 알림 ${alerts.count}건`}
+                  aria-label={`${alerts.title ?? '신청 준비 알림'} ${alerts.count}건`}
                   aria-haspopup="true"
                   aria-expanded={open === 'alerts'}
                   aria-controls="alertsMenu"
@@ -156,7 +156,12 @@ export default function Header({
                   hidden={open !== 'alerts'}
                 >
                   <p className="pop-title">
-                    신청 준비 일정 <span>{alerts.count}건</span>
+                    {alerts.title ?? '신청 준비 일정'} <span>{alerts.count}건</span>
+                    {alerts.onReadAll && (
+                      <button type="button" className="pop-read" onClick={() => run(alerts.onReadAll)}>
+                        모두 읽음
+                      </button>
+                    )}
                   </p>
                   {alerts.items.length ? (
                     <ul className="alert-list">
@@ -164,7 +169,7 @@ export default function Header({
                         <li key={item.key}>
                           <button
                             type="button"
-                            className={item.urgent ? 'urgent' : undefined}
+                            className={item.urgent ? 'urgent' : item.fresh ? 'fresh' : undefined}
                             onClick={() => run(item.onClick)}
                           >
                             <strong>{item.title}</strong>
