@@ -1,68 +1,81 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { isAuthConfigured, supabase } from '../../shared/supabase.js'
+import { isDemoMode } from '../../shared/config.js'
+import { apiFetch, publicApi } from '../../shared/apiClient.js'
+import {
+  clearSession,
+  onSessionChange,
+  readSession,
+  saveSession,
+} from '../../shared/session.js'
 
 const AuthContext = createContext(null)
 
-// Supabase 오류를 사용자에게 보여줄 문장으로 바꾼다.
-function authMessage(error) {
-  const text = error?.message ?? ''
-  if (/Invalid login credentials/i.test(text))
-    return '이메일 또는 비밀번호가 맞지 않아요.'
-  if (/Email not confirmed/i.test(text))
-    return '이메일 인증이 아직 안 됐어요. 받은 메일의 링크를 눌러 주세요.'
-  if (/already registered|already exists/i.test(text))
-    return '이미 가입된 이메일이에요. 로그인해 주세요.'
-  if (/Password should be/i.test(text))
-    return '비밀번호는 6자 이상으로 정해 주세요.'
-  if (/rate limit/i.test(text))
-    return '요청이 많아 잠시 막혔어요. 조금 뒤에 다시 시도해 주세요.'
-  if (/fetch|network/i.test(text))
-    return '로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'
-  return '로그인 처리 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.'
-}
-
+// 로그인 상태 관리. 모든 요청은 백엔드(/api/v1/auth/*, /api/v1/profile)로 보낸다.
+// 백엔드 주소(VITE_API_BASE_URL)가 없으면 로그인 없이 데모 화면으로 동작한다.
 export function AuthProvider({ children }) {
-  const [session, setSession] = useState(null)
-  const [loading, setLoading] = useState(isAuthConfigured)
+  const enabled = !isDemoMode
+  const [session, setSession] = useState(() => (enabled ? readSession() : null))
+  const [loading, setLoading] = useState(enabled && Boolean(readSession()))
 
+  useEffect(() => onSessionChange(setSession), [])
+
+  // 저장된 세션이 아직 유효한지 백엔드에 확인한다. (만료됐으면 apiFetch가 갱신)
   useEffect(() => {
-    if (!supabase) return
+    if (!enabled || !readSession()) return
     let active = true
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return
-      setSession(data.session)
-      setLoading(false)
-    })
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next)
-    })
+    apiFetch('/api/v1/profile')
+      .then((user) => {
+        const current = readSession()
+        if (active && current) setSession({ ...current, user })
+      })
+      .catch((error) => {
+        if (error.status === 401) clearSession()
+      })
+      .finally(() => active && setLoading(false))
     return () => {
       active = false
-      data.subscription.unsubscribe()
     }
-  }, [])
+  }, [enabled])
 
   async function signIn(email, password) {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+    const response = await publicApi('/api/v1/auth/login', {
+      method: 'POST',
+      body: { email, password },
     })
-    if (error) throw new Error(authMessage(error))
+    saveSession(response)
   }
 
-  // 이메일 인증을 켜 두면 session이 없이 돌아온다 → 메일 확인 안내
-  async function signUp(email, password) {
-    const { data, error } = await supabase.auth.signUp({ email, password })
-    if (error) throw new Error(authMessage(error))
-    return { needsConfirm: !data.session }
+  // 이메일 인증이 켜져 있으면 confirmation_required → 메일 확인 안내
+  async function signUp(email, password, displayName) {
+    const response = await publicApi('/api/v1/auth/signup', {
+      method: 'POST',
+      body: {
+        email,
+        password,
+        ...(displayName && { display_name: displayName }),
+      },
+    })
+    if (response.status === 'signed_in' && response.session) {
+      saveSession(response.session)
+      return { needsConfirm: false }
+    }
+    return { needsConfirm: true }
   }
 
   async function signOut() {
-    await supabase?.auth.signOut()
+    const current = readSession()
+    if (current?.accessToken) {
+      // 서버에서 리프레시 토큰을 폐기한다. 실패해도 브라우저에서는 지운다.
+      await publicApi('/api/v1/auth/logout', {
+        method: 'POST',
+        token: current.accessToken,
+      }).catch(() => {})
+    }
+    clearSession()
   }
 
   const value = {
-    enabled: isAuthConfigured,
+    enabled,
     loading,
     session,
     user: session?.user ?? null,
@@ -75,12 +88,4 @@ export function AuthProvider({ children }) {
 
 export function useAuth() {
   return useContext(AuthContext)
-}
-
-// 백엔드 API 호출 시 로그인 토큰을 붙인다. (예: /api/v1/consultations)
-export async function authHeaders() {
-  if (!supabase) return {}
-  const { data } = await supabase.auth.getSession()
-  const token = data.session?.access_token
-  return token ? { Authorization: `Bearer ${token}` } : {}
 }
