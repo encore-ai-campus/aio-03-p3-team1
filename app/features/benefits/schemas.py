@@ -1,9 +1,10 @@
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from datetime import date
-from typing import Literal, cast
+import logging
+from typing import Literal, cast, get_args
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.features.consultations.schemas import ConditionCheck, Freshness, Source, SourceResult, UtcDatetime, Verdict
 
@@ -33,15 +34,37 @@ def parse_benefit_id(benefit_id: str) -> tuple[Source, str] | None:
     return typed_source, external_id
 
 
+logger = logging.getLogger(__name__)
+DocumentKind = Literal["submit", "official", "consent", "note", "form"]
+DOCUMENT_KINDS = frozenset(get_args(DocumentKind))
+_reported_kinds: set[str] = set()
+
+
 class BenefitDocument(BaseModel):
     id: str
     title: str
     # submit: 직접 제출 · official: 공무원이 확인 · consent: 본인 동의 후 확인 · note: 서류가 아닌 유의사항 · form: 기업마당 첨부 서식(url로 내려받기)
-    kind: Literal["submit", "official", "consent", "note", "form"] = "submit"
+    kind: DocumentKind = "submit"
     group: str | None = None
     # 해당되는 사람만 내는 서류("(카드결제인 경우) …", "추가 제출서류" 묶음 등)
     optional: bool = False
     url: str | None = None
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def unknown_kind_is_submitted(cls, value: object) -> object:
+        """Read a kind this API does not know (for example one added by a newer loader) as a document to submit.
+
+        Stored notice data can come from a newer or older loader; one unknown value must not fail
+        the whole list, and "submit" is the safe reading because the screen then asks for the paper.
+        """
+        if value in DOCUMENT_KINDS:
+            return value
+        label = str(value)[:30]
+        if label not in _reported_kinds:
+            _reported_kinds.add(label)
+            logger.warning("Unknown document kind %r is read as submit", label)
+        return "submit"
 
 
 class BenefitItem(BaseModel):
