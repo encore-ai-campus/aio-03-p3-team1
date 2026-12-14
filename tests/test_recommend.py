@@ -7,6 +7,7 @@ import httpx
 from fastapi import FastAPI
 
 from app.core.errors import register_error_handlers
+from app.features.benefits.matching import assess_conditions, parse_support_codes, support_code_checks
 from app.features.benefits.recommend import keywords_for, plan_recommendation
 from app.features.benefits.repository import PostgresBenefitCatalog
 from app.features.benefits.routes import router
@@ -41,11 +42,20 @@ class RecommendDatabase(StubDatabase):
         if "wanted(target)" in sql:
             targets = extra.pop(0)
             rows = [row for row in rows if any(target in (row["target"] or "") for target in targets)]
+        if "starts_with(code.value, 'JA0110=')" in sql:
+            age = extra.pop(0)
+            extra.pop(0)
+            rows = [row for row in rows if age_allowed(row.get("criteria"), age)]
         if "group by selected.source" in sql:
             return Rows([{"source": params[0][0], "count": len(rows)}])
         if "keyword(word)" in sql:
             self.ranking = tuple(extra[:3])
         return Rows(rows)
+
+
+def age_allowed(criteria, age):
+    _, values = parse_support_codes(criteria)
+    return values.get("JA0110", 0) <= age <= values.get("JA0111", 200)
 
 
 def seeker(residence="관악구"):
@@ -131,3 +141,96 @@ class RecommendationTests(TestCase):
         self.assertEqual(owner.json()["total"], 1)
         self.assertEqual(owner.json()["items"][0]["checks"][0]["field"], "residence")
         self.assertEqual(browse.json()["total"], 2)
+
+
+
+def person(**values):
+    return ConfirmedConditions(personal=PersonalConditions(**values))
+
+
+class SupportCodeTests(TestCase):
+    def test_parse_keeps_flags_and_appended_age(self):
+        flags, values = parse_support_codes(["JA0101", "JA0327", "JA0110=19", "JA0111=34", 5, "JA0110=x"])
+        self.assertEqual(flags, {"JA0101", "JA0327"})
+        self.assertEqual(values, {"JA0110": 19, "JA0111": 34})
+
+    def test_age_range_matches_rejects_or_asks(self):
+        codes = ["JA0110=19", "JA0111=34"]
+        self.assertEqual(assess_conditions("gov24", codes, person(age_years=29))[0], "match")
+        verdict, checks = assess_conditions("gov24", codes, person(age_years=40))
+        self.assertEqual((verdict, checks[0].reason), ("not_match", "만 19~34세만 신청할 수 있어요."))
+        self.assertEqual(assess_conditions("gov24", codes, person())[0], "needs_review")
+
+    def test_open_age_and_codes_alone_do_not_claim_a_match(self):
+        verdict, checks = assess_conditions("gov24", ["JA0110=0", "JA0111=120"], person(age_years=29))
+        self.assertEqual((verdict, checks[0].field), ("needs_review", "original"))
+
+    def test_status_and_household_flags(self):
+        codes = ["JA0327", "JA0404", "JA0110=19", "JA0111=39"]
+        verdict, checks = assess_conditions("gov24", codes, person(age_years=29, employment_status="seeking", household_type="one"))
+        self.assertEqual(verdict, "match")
+        self.assertEqual([check.field for check in checks], ["age_years", "employment_status", "household_type"])
+        # A trait the saved profile does not carry is never treated as a mismatch.
+        verdict, _ = assess_conditions("gov24", codes, person(age_years=29, employment_status="working"))
+        self.assertEqual(verdict, "needs_review")
+
+    def test_restricted_gender_or_income_needs_review(self):
+        checks = support_code_checks(["JA0102", "JA0201", "JA0110=19", "JA0111=39"], person(age_years=29))
+        self.assertEqual({check.field: check.status for check in checks}, {
+            "age_years": "match", "gender": "needs_review", "income_band": "needs_review",
+        })
+
+    def test_recommend_drops_age_mismatches_and_reports_matches(self):
+        imported = [
+            notice(1, region="서울특별시 관악구", target="개인", criteria=["JA0327", "JA0110=19", "JA0111=39"]),
+            notice(2, region="서울특별시 관악구", target="개인", criteria=["JA0327", "JA0110=65", "JA0111=120"]),
+            notice(3, region="전국", target="개인", criteria=["JA0110=0", "JA0111=120"]),
+        ]
+        conditions = person(residence="관악구", age_years=29, employment_status="seeking")
+        page = PostgresBenefitCatalog(RecommendDatabase(imported)).search(source="gov24", conditions=conditions, recommend=True)
+        self.assertEqual([item.external_id for item in page.items], ["1", "3"])
+        first, second = page.items
+        self.assertEqual(first.verdict, "match")
+        self.assertEqual([check.field for check in first.checks], ["residence", "target", "age_years", "employment_status"])
+        self.assertEqual(second.verdict, "needs_review")
+        self.assertEqual(second.checks[-1].field, "original")
+
+    def test_recommend_lists_matches_before_closer_regions_that_need_review(self):
+        imported = [
+            notice(1, region="서울특별시 관악구", target="개인", criteria=["JA0110=0", "JA0111=120"]),
+            notice(2, region="서울특별시", target="개인", criteria=["JA0110=0", "JA0111=120"]),
+            notice(3, region="전국", target="개인", criteria=["JA0110=19", "JA0111=39"]),
+        ]
+        conditions = person(residence="관악구", age_years=29)
+        catalog = PostgresBenefitCatalog(RecommendDatabase(imported))
+        page = catalog.search(source="gov24", conditions=conditions, recommend=True)
+        self.assertEqual([(item.external_id, item.verdict) for item in page.items], [
+            ("3", "match"), ("1", "needs_review"), ("2", "needs_review"),
+        ])
+        second = catalog.search(source="gov24", conditions=conditions, recommend=True, page=2, page_size=2)
+        self.assertEqual([item.external_id for item in second.items], ["2"])
+        self.assertEqual(second.total, 3)
+
+    def test_match_filter_judges_every_candidate_like_recommendations(self):
+        imported = [
+            notice(1, region="서울특별시 관악구", target="개인", criteria=["JA0110=0", "JA0111=120"]),
+            notice(2, region="전국", target="개인", criteria=["JA0110=19", "JA0111=39"]),
+            notice(3, region="부산광역시", target="개인", criteria=["JA0110=19", "JA0111=39"]),
+            notice(4, region="전국", target="개인", criteria=["JA0110=60", "JA0111=120"]),
+            notice(5, region="전국", target="개인", criteria=["JA0110=19", "JA0111=39"]),
+        ]
+        conditions = person(residence="관악구", age_years=29)
+        catalog = PostgresBenefitCatalog(RecommendDatabase(imported))
+        page = catalog.search(source="gov24", conditions=conditions, verdict="match")
+        self.assertEqual({item.external_id for item in page.items}, {"2", "5"})
+        self.assertTrue(all(item.verdict == "match" for item in page.items))
+        self.assertEqual(page.total, 2)
+        second = catalog.search(source="gov24", conditions=conditions, verdict="match", page=2, page_size=1)
+        self.assertEqual(len(second.items), 1)
+        self.assertEqual(second.total, 2)
+
+    def test_match_filter_without_conditions_stays_empty(self):
+        imported = [notice(1, region="전국", target="개인", criteria=["JA0110=19", "JA0111=39"])]
+        catalog = PostgresBenefitCatalog(RecommendDatabase(imported))
+        page = catalog.search(source="gov24", verdict="match")
+        self.assertEqual((page.items, page.total), ([], 0))

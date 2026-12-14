@@ -46,6 +46,7 @@ class Recommendation:
     province_regions: list[str] = field(default_factory=list)
     personal_target: bool = False
     keywords: list[str] = field(default_factory=list)
+    age: int | None = None
 
 
 def _profile_values(source: Source, conditions: ConfirmedConditions) -> dict:
@@ -67,6 +68,8 @@ def plan_recommendation(
     source: Source, conditions: ConfirmedConditions, regions: Iterable[str | None],
 ) -> Recommendation:
     plan = Recommendation(source=source, personal_target=source == "gov24", keywords=keywords_for(source, conditions))
+    if source == "gov24" and conditions.personal and conditions.personal.age_years is not None:
+        plan.age = conditions.personal.age_years
     location = (condition_location(source, conditions) or "").strip()
     if not location:
         return plan
@@ -81,7 +84,15 @@ def plan_recommendation(
     return plan
 
 
-def recommendation_checks(plan: Recommendation, row: dict) -> list[ConditionCheck]:
+def merge_recommendation_checks(
+    plan: Recommendation, row: dict, notice_checks: list[ConditionCheck],
+) -> list[ConditionCheck]:
+    """Put the region and target checks first, then the notice's own condition checks."""
+    own = [check for check in notice_checks if check.field not in {"residence", "location", "target"}]
+    return recommendation_checks(plan, row, include_review=False) + own
+
+
+def recommendation_checks(plan: Recommendation, row: dict, *, include_review: bool = True) -> list[ConditionCheck]:
     """Report only what was actually checked; the notice's own criteria still need review."""
     checks = []
     region = row.get("region")
@@ -94,5 +105,6 @@ def recommendation_checks(plan: Recommendation, row: dict) -> list[ConditionChec
         checks.append(ConditionCheck(field=field_name, status="match", reason=reason))
     if plan.personal_target:
         checks.append(ConditionCheck(field="target", status="match", reason="개인·가구 대상 공고예요."))
-    checks.append(ConditionCheck(field="original", status="needs_review", reason="공고 원문의 세부 조건을 확인해 주세요."))
+    if include_review:
+        checks.append(ConditionCheck(field="original", status="needs_review", reason="공고 원문의 세부 조건을 확인해 주세요."))
     return checks

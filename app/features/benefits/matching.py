@@ -91,8 +91,14 @@ def _check_condition(field: str, criterion: object, actual: str | int | None) ->
 
 
 def assess_conditions(
-    source: Source, criteria: Mapping[str, object], conditions: ConfirmedConditions | None
+    source: Source, criteria: Mapping[str, object] | list, conditions: ConfirmedConditions | None
 ) -> tuple[Verdict, list[ConditionCheck]]:
+    if isinstance(criteria, list):
+        # gov24 support-condition codes from notice.conditions
+        checks = support_code_checks(criteria, conditions) if source == "gov24" else []
+        if not checks:
+            return "needs_review", [ConditionCheck(field="original", status="needs_review", reason=REVIEW)]
+        return verdict_of(checks), checks
     profile = (conditions.personal if source == "gov24" else conditions.business) if conditions else None
     values = profile.model_dump() if profile else {}
     checks = []
@@ -108,3 +114,100 @@ def assess_conditions(
     if any(check.status == "needs_review" for check in checks):
         return "needs_review", checks
     return "match", checks
+
+
+# ── 정부24 지원조건 코드 (notice.conditions) ─────────────────────────────────
+# notice.conditions holds the support-condition codes flagged "Y" by the gov24 supportConditions API,
+# plus the age range as "JA0110=<min>" / "JA0111=<max>". Only age can rule a notice out: the saved
+# profile does not carry every personal or household trait, so other gaps stay needs_review.
+AGE_MIN_CODE, AGE_MAX_CODE = "JA0110", "JA0111"
+GENDER_CODES = {"JA0101", "JA0102"}
+INCOME_CODES = {"JA0201", "JA0202", "JA0203", "JA0204", "JA0205"}
+PERSONAL_CODES = {
+    "JA0301", "JA0302", "JA0303", "JA0313", "JA0314", "JA0315", "JA0316", "JA0317", "JA0318",
+    "JA0319", "JA0320", "JA0322", "JA0326", "JA0327", "JA0328", "JA0329", "JA0330",
+}
+HOUSEHOLD_CODES = {"JA0401", "JA0402", "JA0403", "JA0404", "JA0410", "JA0411", "JA0412", "JA0413", "JA0414"}
+STATUS_CODES = {
+    "seeking": ({"JA0327"}, "구직자"),
+    "working": ({"JA0326"}, "근로자·직장인"),
+    "student": ({"JA0317", "JA0318", "JA0319", "JA0320"}, "학생"),
+}
+REVIEW = "공고 원문의 세부 조건을 확인해 주세요."
+
+
+def parse_support_codes(codes: object) -> tuple[set[str], dict[str, int]]:
+    """Split stored codes into Y flags and numeric values (JA0110=18 → {"JA0110": 18})."""
+    flags: set[str] = set()
+    values: dict[str, int] = {}
+    if not isinstance(codes, list):
+        return flags, values
+    for code in codes:
+        if not isinstance(code, str):
+            continue
+        name, separator, value = code.partition("=")
+        if not separator:
+            flags.add(name)
+        elif value.isdigit():
+            values[name] = int(value)
+    return flags, values
+
+
+def _known(value: object) -> bool:
+    return value is not None and not (isinstance(value, str) and _normalized_text(value) in {"", "unknown", "확인 필요"})
+
+
+def support_code_checks(codes: object, conditions: ConfirmedConditions | None) -> list[ConditionCheck]:
+    flags, values = parse_support_codes(codes)
+    profile = conditions.personal.model_dump() if conditions and conditions.personal else {}
+    checks: list[ConditionCheck] = []
+
+    low, high = values.get(AGE_MIN_CODE), values.get(AGE_MAX_CODE)
+    if low is not None and high is not None and (low, high) != (0, 120):
+        age = profile.get("age_years")
+        span = f"만 {low}~{high}세"
+        if not _known(age):
+            checks.append(ConditionCheck(field="age_years", status="needs_review", reason=f"{span} 대상이에요. 나이를 입력해 주세요."))
+        elif low <= age <= high:
+            checks.append(ConditionCheck(field="age_years", status="match", reason=f"{span} 대상이에요."))
+        else:
+            checks.append(ConditionCheck(field="age_years", status="not_match", reason=f"{span}만 신청할 수 있어요."))
+
+    gender = flags & GENDER_CODES
+    if gender and gender != GENDER_CODES:
+        label = "남성" if gender == {"JA0101"} else "여성"
+        checks.append(ConditionCheck(field="gender", status="needs_review", reason=f"{label}만 신청할 수 있어요."))
+
+    income = flags & INCOME_CODES
+    if income and income != INCOME_CODES:
+        checks.append(ConditionCheck(field="income_band", status="needs_review", reason="소득 구간 조건이 있어요."))
+
+    personal = flags & PERSONAL_CODES
+    if personal and personal != PERSONAL_CODES:
+        status = profile.get("employment_status")
+        wanted, label = STATUS_CODES.get(status, (set(), ""))
+        if wanted & personal:
+            checks.append(ConditionCheck(field="employment_status", status="match", reason=f"{label}도 신청할 수 있어요."))
+        else:
+            checks.append(ConditionCheck(field="employment_status", status="needs_review", reason="대상 직업·특성 조건이 있어요."))
+
+    household = flags & HOUSEHOLD_CODES
+    if household and household != HOUSEHOLD_CODES:
+        mine = set()
+        if profile.get("household_type") == "one":
+            mine.add("JA0404")
+        if profile.get("housing_status") == "rent":
+            mine.add("JA0412")
+        if mine & household:
+            checks.append(ConditionCheck(field="household_type", status="match", reason="내 가구 형태도 신청할 수 있어요."))
+        else:
+            checks.append(ConditionCheck(field="household_type", status="needs_review", reason="대상 가구 조건이 있어요."))
+    return checks
+
+
+def verdict_of(checks: list[ConditionCheck]) -> Verdict:
+    if any(check.status == "not_match" for check in checks):
+        return "not_match"
+    if any(check.status == "needs_review" for check in checks):
+        return "needs_review"
+    return "match"

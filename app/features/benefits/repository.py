@@ -3,7 +3,9 @@ import re
 from app.core.database import Database
 from app.core.regions import eligible_notice_regions
 from app.features.benefits.matching import assess_conditions, condition_location, location_rank_token
-from app.features.benefits.recommend import PERSONAL_TARGETS, Recommendation, plan_recommendation, recommendation_checks
+from app.features.benefits.recommend import (
+    PERSONAL_TARGETS, Recommendation, merge_recommendation_checks, plan_recommendation,
+)
 from app.features.benefits.queries import (
     IMPORTED_NOTICES,
     IMPORTED_SNAPSHOTS,
@@ -26,6 +28,8 @@ from app.features.benefits.schemas import (
 from app.features.consultations.schemas import ConfirmedConditions, Freshness, Source, SourceResult, Verdict
 
 
+# Recommendations list matching notices first.
+VERDICT_RANK = {"match": 0, "needs_review": 1, "not_match": 2}
 PUBLIC_ERROR_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,47}")
 
 
@@ -62,10 +66,10 @@ def _benefit(
 ) -> BenefitItem:
     source = row["source"]
     criteria = row["criteria"]
-    verdict, checks = assess_conditions(source, criteria if isinstance(criteria, dict) else {}, conditions)
-    if plan is not None and not criteria:
-        # Imported notices have no criteria: show only what the recommendation checked.
-        checks = recommendation_checks(plan, row)
+    verdict, checks = assess_conditions(source, criteria if isinstance(criteria, (dict, list)) else {}, conditions)
+    if plan is not None:
+        # Add what the recommendation itself checked (region, target) to the notice's own checks.
+        checks = merge_recommendation_checks(plan, row, checks)
     freshness = "previous" if row.get("archived", False) else _freshness(snapshot)
     return BenefitItem(
         **row,
@@ -106,7 +110,9 @@ class PostgresBenefitCatalog:
                     params.append([row["source"] for row in imported])
 
             # Imported notices have no structured criteria, so their verdict is always needs_review.
-            imported_only_excluded = verdict not in (None, "needs_review")
+            # A logged-in "match" filter judges every candidate the way recommendations do.
+            match_filter = verdict == "match" and bool(source and conditions)
+            imported_only_excluded = verdict not in (None, "needs_review") and not match_filter
             if queries and not imported_only_excluded:
                 category = (category or "").strip() or None
                 query = (query or "").strip() or None
@@ -124,7 +130,7 @@ class PostgresBenefitCatalog:
                     allowed = eligible_notice_regions(location, (row["region"] for row in regions))
                     notices += " and selected.region = any(%s::text[])"
                     params.append(allowed)
-                if recommend and source and conditions:
+                if (recommend or match_filter) and source and conditions:
                     regions = connection.execute(
                         "select distinct region from public.notice where region is not null",
                     ).fetchall()
@@ -139,16 +145,26 @@ class PostgresBenefitCatalog:
                             " where strpos(coalesce(selected.target, ''), wanted.target) > 0)"
                         )
                         params.append(list(PERSONAL_TARGETS))
+                    if plan.age is not None:
+                        # Leave out notices whose support-condition age range excludes the user.
+                        notices += (
+                            " and not exists (select 1 from jsonb_array_elements_text("
+                            "case when jsonb_typeof(selected.criteria) = 'array' then selected.criteria else '[]'::jsonb end"
+                            ") as code(value) where (starts_with(code.value, 'JA0110=') and split_part(code.value, '=', 2)::int > %s)"
+                            " or (starts_with(code.value, 'JA0111=') and split_part(code.value, '=', 2)::int < %s))"
+                        )
+                        params.extend((plan.age, plan.age))
                 order_by = SORT_SQL.get(sort, SORT_SQL["deadline"])
                 locality = location_rank_token(source, conditions) if source and sort == "match" else None
                 sort_params = ()
                 if locality:
                     order_by = f"(strpos(coalesce(selected.region, ''), %s) > 0) desc, {order_by}"
                     sort_params = (locality,)
-                if plan is not None:
-                    # 시군구 일치 > 시도 일치 > 전국·지역 없음, then condition keywords, then deadline.
+                if plan is not None and recommend:
+                    # Nearest deadline first (no deadline last), then 시군구 > 시도 > 전국·지역 없음, then keywords.
                     order_by = (
-                        "case when selected.region = any(%s::text[]) then 0"
+                        "selected.application_deadline asc nulls last,"
+                        " case when selected.region = any(%s::text[]) then 0"
                         " when selected.region = any(%s::text[]) then 1 else 2 end,"
                         " (select count(*) from unnest(%s::text[]) as keyword(word)"
                         " where strpos(lower(concat_ws(' ', selected.title, selected.summary, selected.category)),"
@@ -165,8 +181,21 @@ class PostgresBenefitCatalog:
                         f"select selected.source, count(*) {notices} group by selected.source", params,
                     ).fetchall()
                 }
-                rows = connection.execute(select + " limit %s offset %s", (*params, *sort_params, page_size, offset)).fetchall()
-                items = [_benefit(row, snapshots[row["source"]], conditions, plan) for row in rows]
+                if plan is None:
+                    rows = connection.execute(select + " limit %s offset %s", (*params, *sort_params, page_size, offset)).fetchall()
+                    items = [_benefit(row, snapshots[row["source"]], conditions, plan) for row in rows]
+                else:
+                    # Verdicts are computed in Python, so judge every candidate (about a thousand at most),
+                    # put matches first while keeping the SQL order within each verdict, then paginate.
+                    rows = connection.execute(select, (*params, *sort_params)).fetchall()
+                    judged = [_benefit(row, snapshots[row["source"]], conditions, plan) for row in rows]
+                    judged.sort(key=lambda item: VERDICT_RANK[item.verdict])
+                    if match_filter:
+                        judged = [item for item in judged if item.verdict == "match"]
+                        counts = {}
+                        for item in judged:
+                            counts[item.source] = counts.get(item.source, 0) + 1
+                    items = judged[offset:offset + page_size]
         return BenefitPage(
             items=items, total=sum(counts.values()), page=page, page_size=page_size,
             sources=[_source_result(snapshot, counts.get(src, 0)) for src, snapshot in snapshots.items()],
