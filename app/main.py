@@ -44,7 +44,20 @@ def create_app(
 ) -> FastAPI:
     settings = settings if settings is not None else Settings()
     database = database if database is not None else Database(settings)
-    app = FastAPI(title="혜택지킴이 AI API", version="0.1.0")
+    app = FastAPI(
+        title="혜택지킴이 AI API",
+        version="0.1.0",
+        openapi_tags=[
+            {"name": "인증"},
+            {"name": "혜택 탐색"},
+            {"name": "공고 검색"},
+            {"name": "혜택 상담"},
+            {"name": "내 혜택"},
+            {"name": "운영 관리"},
+            {"name": "공고 수집"},
+            {"name": "상태 확인"},
+        ],
+    )
     app.state.settings = settings
     app.state.database = database
     app.state.notices = PostgresNoticeRepository(database) if notice_repository is None else notice_repository
