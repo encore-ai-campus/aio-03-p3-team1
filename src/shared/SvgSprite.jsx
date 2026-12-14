@@ -31,6 +31,12 @@ export default function SvgSprite() {
         <rect x="3" y="5" width="18" height="16" rx="3" />
         <path d="M7 3v4m10-4v4M3 10h18M7 14h2m4 0h2m-8 4h2" />
       </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 21h4" />
+      </symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24">
+        <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" />
+      </symbol>
       <symbol id="i-person" viewBox="0 0 24 24">
         <circle cx="12" cy="7" r="4" />
         <path d="M4 21v-2a8 8 0 0 1 16 0v2" />

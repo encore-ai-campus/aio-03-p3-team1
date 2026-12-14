@@ -3877,3 +3877,246 @@ dialog::backdrop {
   color: var(--muted);
   font-size: 12px;
 }
+/* 내 계정 메뉴: 서비스 메뉴와 분리해 오른쪽 버튼 안에 모은다 */
+.pop {
+  position: relative;
+}
+.account-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.account-toggle:hover,
+.account-toggle[aria-expanded='true'],
+.account-toggle.active {
+  border-color: #b9c8ff;
+  background: var(--primary-soft);
+}
+.account-toggle > .icon {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+.account-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.account-avatar .icon {
+  width: 15px;
+  height: 15px;
+}
+.account-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  min-width: 220px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(15, 31, 61, 0.12);
+}
+.account-menu[hidden] {
+  display: none;
+}
+.account-email {
+  margin: 0 0 6px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.account-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+}
+.account-item .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.account-item .nav-count {
+  margin-left: auto;
+}
+.account-item:hover,
+.account-item.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.account-item.active .icon {
+  color: var(--primary);
+}
+.account-item.logout {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 9px 9px;
+  color: var(--muted);
+}
+.mobile-nav-group {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.mobile-nav button .icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+@media (max-width: 900px) {
+  .pop {
+    display: none;
+  }
+}
+/* 신청 준비 알림 (종 아이콘 + 숫자 + 펼쳐지는 목록) */
+.bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+}
+.bell .icon {
+  width: 19px;
+  height: 19px;
+}
+.bell:hover,
+.bell[aria-expanded='true'],
+.bell.active {
+  border-color: #b9c8ff;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.bell-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+.alerts-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 300px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(15, 31, 61, 0.12);
+}
+.alerts-panel[hidden] {
+  display: none;
+}
+.pop-title {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 700;
+}
+.pop-title span {
+  color: var(--muted);
+  font-weight: 500;
+}
+.alert-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.alert-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: none;
+  text-align: left;
+}
+.alert-list button:hover {
+  background: var(--soft);
+}
+.alert-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.alert-list span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.alert-list .urgent span {
+  color: var(--danger);
+  font-weight: 700;
+}
+.pop-empty {
+  margin: 0;
+  padding: 12px 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.pop-more {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--primary);
+  font-size: 13.5px;
+  font-weight: 700;
+}
