@@ -13,6 +13,8 @@ from app.features.consultations.schemas import (
 Scope = Literal["personal", "both"]
 BUSINESS_TERMS = ("가게", "사업자", "사업장", "음식점", "소상공인", "중소기업", "키오스크", "매출", "영업", "근로자", "창업", "업종")
 TOPICS = ("키오스크", "구직", "장학", "육아", "출산", "주거", "창업", "수출", "디지털", "보조기기")
+AGE = re.compile(r"(?<!\d)(\d{1,3})\s*(?:살|세)")
+AGE_STATEMENT = re.compile(AGE.pattern + r"(?:이에요|예요|입니다|이야|인데|이고요?|이라서|이지만)?")
 NUMBER_QUALIFIER = re.compile(r"\s*(?:이상|이하|미만|초과|정도|쯤|가량)")
 ACTIVITY_EXPRESSIONS = {
     "seeking": r"구직자|구직\s*중|취업\s*준비\s*중|취준생",
@@ -28,6 +30,7 @@ COMMON_WORDS = set(BUSINESS_TERMS) | {
     "저는", "제가", "저희", "요즘", "최근", "지원", "지원금", "사업", "공고", "정책", "혜택",
     "대상", "조건", "문의", "안내", "관련", "정보", "필요", "살고", "거주", "있는데", "없는데",
     "있나요", "받을", "어떤", "무슨", "뭐가", "알려주세요", "찾아주세요", "운영", "신청",
+    "나는", "저희는", "에서", "살아요", "살고있어요", "거주해요", "거주합니다",
 }
 PROVINCE_NAMES = "|".join(re.escape(name) for name in sorted(MUNICIPALITY_NAMES, key=len, reverse=True))
 REGION = re.compile(
@@ -45,7 +48,7 @@ def consultation_scope(question: str, conditions: ConfirmedConditions | None) ->
 
 
 def search_topic(question: str) -> str | None:
-    keywords = REGION.sub(" ", question)
+    keywords = AGE_STATEMENT.sub(" ", REGION.sub(" ", question))
     recognized = next((topic for topic in TOPICS if topic in keywords), None)
     if recognized:
         return recognized
@@ -53,7 +56,7 @@ def search_topic(question: str) -> str | None:
         if word in COMMON_WORDS or any(word.startswith(prefix) for prefix in ("운영", "있나", "없나", "있어", "없어")):
             continue
         term = WORD_PARTICLE.sub("", word)
-        if len(term) >= 2 and term not in COMMON_WORDS:
+        if 2 <= len(term) <= 60 and term not in COMMON_WORDS:
             return term
     return None
 
@@ -107,7 +110,7 @@ def prepare_conditions(question: str, confirmed: ConfirmedConditions | None = No
     scope = consultation_scope(question, confirmed)
     personal = (confirmed.personal or PersonalConditions()).model_dump(exclude_none=True)
     business = (confirmed.business or BusinessConditions()).model_dump(exclude_none=True)
-    age = re.search(r"(?<!\d)(\d{1,3})\s*(?:살|세)", question)
+    age = AGE.search(question)
     if age and int(age[1]) <= 130 and not NUMBER_QUALIFIER.match(question, age.end()):
         personal["age_years"] = int(age[1])
     activity_status = draft_activity_status(question)
@@ -136,9 +139,17 @@ def prepare_conditions(question: str, confirmed: ConfirmedConditions | None = No
             business["annual_revenue_band"] = "under" if band[1] == "미만" else "over"
 
     suggested = ConfirmedConditions(personal=personal or None, business=business or None)
+    return condition_draft(scope, suggested, search_topic(question))
+
+
+def condition_draft(
+    scope: Scope, suggested: ConfirmedConditions, topic: str | None,
+) -> ConditionDraft:
     missing = missing_fields(suggested, scope)
     message = (
         "정리한 조건을 확인하고, 아는 항목을 추가로 알려주세요."
         if missing else "정리한 조건이 맞는지 확인해 주세요."
     )
-    return ConditionDraft(scope=scope, suggested_conditions=suggested, missing_fields=missing, message=message)
+    return ConditionDraft(
+        scope=scope, suggested_conditions=suggested, search_topic=topic, missing_fields=missing, message=message,
+    )

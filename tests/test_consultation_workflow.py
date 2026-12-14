@@ -88,6 +88,64 @@ class ConsultationWorkflowTests(TestCase):
         self.assertEqual(search_topic("경기도에 살고 있는데 농기계 임대 지원이 있나요?"), "농기계")
         self.assertIsNone(search_topic("혜택이나 지원이 있나요?"))
 
+    def test_intake_extracts_the_seocho_profile_and_topic_in_one_call(self):
+        from app.features.consultations.intake import openai_condition_draft
+
+        settings = Settings(_env_file=None, openai_api_key="test-key", openai_model="test-model")
+        question = "서울 서초구살고 27살이야"
+        saved = ConfirmedConditions(personal=PersonalConditions(income_band="low", age_years=30))
+        proposed = ConfirmedConditions(personal=PersonalConditions(residence="서울 서초구", age_years=27))
+        with patch("app.features.consultations.intake.OpenAI") as client:
+            endpoint = client.return_value.__enter__.return_value.responses.parse
+            endpoint.return_value = SimpleNamespace(
+                status="completed", output_parsed=SimpleNamespace(conditions=proposed, search_topic=None),
+            )
+            draft = openai_condition_draft(settings, question, saved)
+
+        endpoint.assert_called_once()
+        self.assertFalse(endpoint.call_args.kwargs["store"])
+        self.assertNotIn("income_band", endpoint.call_args.kwargs["input"])
+        self.assertEqual(draft.suggested_conditions.personal.residence, "서울 서초구")
+        self.assertEqual(draft.suggested_conditions.personal.age_years, 27)
+        self.assertEqual(draft.suggested_conditions.personal.income_band, "low")
+        self.assertIsNone(draft.search_topic)
+
+    def test_intake_falls_back_to_rules_for_an_incomplete_response(self):
+        from app.features.consultations.intake import openai_condition_draft
+
+        settings = Settings(_env_file=None, openai_api_key="test-key", openai_model="test-model")
+        with patch("app.features.consultations.intake.OpenAI") as client:
+            endpoint = client.return_value.__enter__.return_value.responses.parse
+            endpoint.return_value = SimpleNamespace(status="incomplete", output_parsed=None)
+            draft = openai_condition_draft(settings, "서울 서초구살고 27살이야. 구직 지원이 궁금해.", None)
+        endpoint.assert_called_once()
+        self.assertEqual(draft.search_topic, "구직")
+        self.assertEqual(draft.suggested_conditions.personal.residence, "서울 서초구")
+
+    def test_confirmed_request_uses_the_supplied_topic_including_null(self):
+        def unexpected_planner(*_args):
+            self.fail("A confirmed search topic should not invoke the per-source model planner")
+
+        conditions = ConfirmedConditions(personal=PersonalConditions(residence="서울 서초구"))
+        for topic in (None, "직업훈련"):
+            with self.subTest(topic=topic):
+                catalog = Catalog()
+                runner = LangGraphConsultationRunner(catalog, search_planner=unexpected_planner)
+                request = ConsultationRequest(
+                    question="구직 혜택이 있나요?", confirmed_conditions=conditions, search_topic=topic,
+                )
+                runner(UUID(int=1), request)
+                self.assertEqual(catalog.calls, [("gov24", topic, conditions)])
+
+    def test_profile_only_questions_do_not_add_age_or_residence_words_to_search(self):
+        question = "서울 서초구살고 27살이야"
+        draft = prepare_conditions(question)
+        self.assertEqual(draft.suggested_conditions.personal.residence, "서울 서초구")
+        self.assertEqual(draft.suggested_conditions.personal.age_years, 27)
+        self.assertIsNone(search_topic(question))
+        self.assertIsNone(search_topic("저는 서울 서초구에 살아요. 27세입니다."))
+        self.assertEqual(search_topic("서울 서초구살고 27살이야. 구직 지원이 있나요?"), "구직")
+
     def test_stream_emits_each_step_before_the_next_lookup(self):
         catalog = Catalog()
         request = ConsultationRequest(question="가게 지원을 찾아주세요.")

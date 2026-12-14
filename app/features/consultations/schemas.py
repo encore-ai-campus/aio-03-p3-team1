@@ -21,6 +21,7 @@ ConsultationStatus = Literal["running", "completed", "partial", "failed"]
 Node = Literal["PLAN", "PERSONAL", "BUSINESS", "VERIFY", "RESPONSE"]
 StepStatus = Literal["running", "succeeded", "failed", "fallback"]
 NonNegativeInt = Annotated[int, Field(strict=True, ge=0)]
+SearchTopic = Annotated[StrictStr, Field(pattern=r"^[0-9A-Za-z가-힣][0-9A-Za-z가-힣 -]{0,59}$")]
 
 
 def _to_utc(value: datetime) -> datetime:
@@ -60,6 +61,7 @@ class ConfirmedConditions(RequestModel):
 class ConsultationRequest(RequestModel):
     question: Annotated[StrictStr, Field(min_length=1)]
     confirmed_conditions: ConfirmedConditions | None = None
+    search_topic: SearchTopic | None = None
 
 
 class ConditionDraft(BaseModel):
@@ -67,6 +69,7 @@ class ConditionDraft(BaseModel):
     suggested_conditions: ConfirmedConditions
     missing_fields: list[str]
     message: str
+    search_topic: SearchTopic | None = None
 
 
 class SourceResult(BaseModel):

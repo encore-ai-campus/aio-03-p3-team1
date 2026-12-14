@@ -134,8 +134,9 @@ class LangGraphConsultationRunner:
         scope = consultation_scope(request.question, request.confirmed_conditions)
         missing = missing_fields(request.confirmed_conditions, scope)
         agents = ["gov24", "bizinfo"] if scope == "both" else ["gov24"]
+        topic = request.search_topic if "search_topic" in request.model_fields_set else search_topic(request.question)
         return {
-            "scope": scope, "topic": search_topic(request.question), "missing_fields": missing,
+            "scope": scope, "topic": topic, "missing_fields": missing,
             "steps": step(state, "PLAN", started, condition_fields=missing, agents=agents),
             "sources": [], "candidates": [], "latest_source_runs": {}, "database_read_count": 0,
         }
@@ -154,7 +155,9 @@ class LangGraphConsultationRunner:
         self, state: WorkflowState, agent: SourceSearchAgent, node: Node, conditions: ConfirmedConditions | None,
     ) -> WorkflowState:
         started = now()
-        result = agent.run(state["topic"], conditions)
+        result = agent.run(
+            state["topic"], conditions, preplanned="search_topic" in state["request"].model_fields_set,
+        )
         data = result.source
         status: StepStatus = "succeeded"
         if data.search_status == "unavailable":

@@ -33,6 +33,7 @@ class AgentResult:
 
 class AgentState(TypedDict, total=False):
     topic: str | None
+    preplanned: bool
     conditions: ConfirmedConditions | None
     query: str | None
     planning_mode: PlanningMode
@@ -58,12 +59,16 @@ class SourceSearchAgent:
         graph.add_edge("VERIFY_RESULT", END)
         self._graph = graph.compile()
 
-    def run(self, topic: str | None, conditions: ConfirmedConditions | None) -> AgentResult:
-        return self._graph.invoke({"topic": topic, "conditions": conditions, "attempt_count": 0})["result"]
+    def run(
+        self, topic: str | None, conditions: ConfirmedConditions | None, *, preplanned: bool = False,
+    ) -> AgentResult:
+        return self._graph.invoke({
+            "topic": topic, "conditions": conditions, "preplanned": preplanned, "attempt_count": 0,
+        })["result"]
 
     def _plan_search(self, state: AgentState) -> AgentState:
         topic = state["topic"]
-        if not self._planner or not topic:
+        if state["preplanned"] or not self._planner or not topic:
             return {"query": topic, "planning_mode": "rules"}
         try:
             proposed = self._planner(self._source, topic)

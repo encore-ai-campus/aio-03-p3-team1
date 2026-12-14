@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request, Response
 
 from app.core.errors import ErrorEnvelope
 from app.features.auth.supabase import current_user
-from app.features.consultations.conditions import prepare_conditions
+from app.features.consultations.intake import openai_condition_draft
 from app.features.consultations.schemas import ConditionDraft, ConsultationRequest, ConsultationResponse, ConsultationTrace
 
 
@@ -34,9 +34,9 @@ def create_consultation(
 
 
 @router.post("/conditions/extract", response_model=ConditionDraft, dependencies=[Depends(current_user)])
-def extract_conditions(payload: ConsultationRequest, response: Response) -> ConditionDraft:
+def extract_conditions(payload: ConsultationRequest, request: Request, response: Response) -> ConditionDraft:
     response.headers["Cache-Control"] = "no-store"
-    return prepare_conditions(payload.question, payload.confirmed_conditions)
+    return openai_condition_draft(request.app.state.settings, payload.question, payload.confirmed_conditions)
 
 
 @router.get(
