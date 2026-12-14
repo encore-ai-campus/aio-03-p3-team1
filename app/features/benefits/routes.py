@@ -47,6 +47,9 @@ def list_benefits(
     category: Annotated[str | None, Query(max_length=100)] = None,
     sort: BenefitSort = "deadline",
     verdict: Verdict | None = None,
+    recommended: Annotated[bool, Query(
+        description="true이고 로그인했으면 내 조건(지역·대상)으로 거르고, 지역 일치·조건 키워드·마감 임박 순으로 정렬합니다. 마감된 공고는 뺍니다.",
+    )] = False,
     page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> BenefitPage:
@@ -58,7 +61,7 @@ def list_benefits(
     try:
         return request.app.state.benefits.search(
             source=source, query=q, category=category, sort=sort, page=page, page_size=page_size,
-            conditions=conditions, verdict=verdict,
+            conditions=conditions, verdict=verdict, recommend=recommended,
         )
     except DatabaseUnavailable:
         raise _unavailable() from None
