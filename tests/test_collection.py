@@ -33,11 +33,17 @@ BIZINFO_ITEMS = [
 
 
 class MemoryCollectionStore:
-    """Plays both repositories: collection writes and notice search."""
+    """Plays both repositories: collection writes and notice search over one `notice` table."""
 
     def __init__(self):
-        self.runs, self.source_runs, self.notices = {}, {}, {}
+        self.runs, self.source_runs, self.notice = {}, {}, {}
         self.fail_publish = False
+
+    def load(self, source, items, as_of):
+        """Rows bulk-loaded outside the API, with no collection run."""
+        for item in items:
+            record = to_notice(source, item)
+            self.notice[(source, record.source_id)] = (record, as_of)
 
     # collection
     def start_run(self, github_run_id, github_run_attempt):
@@ -55,7 +61,8 @@ class MemoryCollectionStore:
         if self.fail_publish:
             raise RuntimeError("db write failed")
         now = datetime.now(timezone.utc)
-        self.notices[source_run_id] = list(notices)
+        for record in notices:
+            self.notice[(record.source, record.source_id)] = (record, now)
         self.source_runs[source_run_id].update(status="succeeded", published_at=now, finished_at=now,
                                                attempt=("succeeded", "passed", None))
 
@@ -73,35 +80,36 @@ class MemoryCollectionStore:
         result = {}
         for source in ("gov24", "bizinfo"):
             runs = [(rid, r) for rid, r in self.source_runs.items() if r["source"] == source]
-            published = [(rid, r) for rid, r in runs if r["published_at"]]
-            finished = [(rid, r) for rid, r in runs if r["finished_at"]]
-            latest_pub = max(published, key=lambda x: x[1]["published_at"], default=None)
-            latest_done = max(finished, key=lambda x: x[1]["finished_at"], default=None)
+            published = max((x for x in runs if x[1]["published_at"]), key=lambda x: x[1]["published_at"], default=None)
+            done = max((x for x in runs if x[1]["finished_at"]), key=lambda x: x[1]["finished_at"], default=None)
+            rows = [as_of for (src, _), (_, as_of) in self.notice.items() if src == source]
             version = None
-            if latest_pub:
-                version = SourceVersion(source=source, dataset_version_id=latest_pub[0],
-                                        collected_at=latest_pub[1]["published_at"],
-                                        latest_attempt_failed=latest_done[0] != latest_pub[0])
-            result[source] = SourceStatus(source, version, latest_done[0] if latest_done else None)
+            if rows:
+                version = SourceVersion(source=source, notice_count=len(rows), collected_at=max(rows),
+                                        dataset_version_id=published[0] if published else None,
+                                        latest_attempt_failed=bool(done) and done[1]["status"] == "failed")
+            result[source] = SourceStatus(source, version, done[0] if done else None)
         return result
 
     def search(self, query):
         found = []
-        for source, status in self.source_status().items():
-            if source not in query.sources or status.published is None:
+        for (source, _), (n, _) in self.notice.items():
+            if source not in query.sources:
                 continue
-            for n in self.notices[status.published.dataset_version_id]:
-                text = " ".join(filter(None, [n.title, n.summary_text, n.target_text, n.category]))
-                hits = [term in text for term in query.terms]
-                if query.terms and not (all(hits) if query.match_all else any(hits)):
-                    continue
-                if query.audience and query.audience not in n.audiences:
-                    continue
-                if not query.include_closed and n.deadline and n.deadline < date.today():
-                    continue
-                found.append(Notice(source=source, audiences=n.audiences, **{
-                    k: getattr(n, k) for k in ("external_id", "title", "source_url", "target_text",
-                                               "summary_text", "region", "category", "deadline")}))
+            text = " ".join(filter(None, [n.title, n.summary, n.target, n.category, n.agency, n.region]))
+            hits = [term in text for term in query.terms]
+            if query.terms and not (all(hits) if query.match_all else any(hits)):
+                continue
+            if query.audience and query.audience not in n.audiences:
+                continue
+            if not query.include_closed and n.deadline_end and n.deadline_end < date.today():
+                continue
+            found.append(Notice(
+                source=source, external_id=n.source_id, title=n.title, source_url=n.url, agency=n.agency,
+                target_text=n.target, summary_text=n.summary, region=n.region, category=n.category,
+                deadline_type=n.deadline_type, deadline_text=n.deadline_text, deadline=n.deadline_end,
+                audiences=n.audiences,
+            ))
         return len(found), found[query.offset:query.offset + query.limit]
 
 
@@ -168,7 +176,7 @@ class CollectionApiTests(TestCase):
         self.assertEqual(disabled.request("POST", "/api/v1/collections", headers=ADMIN).status_code, 503)
         self.assertEqual(self.store.runs, {})
 
-    def test_collects_pages_and_publishes_a_snapshot_per_source(self):
+    def test_collects_pages_and_upserts_each_source(self):
         seen = []
         client = self.client(provider(GOV24_ITEMS, BIZINFO_ITEMS, seen))
         response = self.collect(client, pages=3, per_page=2)
@@ -183,7 +191,7 @@ class CollectionApiTests(TestCase):
         self.assertEqual(gov_requests[0].url.params["serviceKey"], "gov+key")
         self.assertNotIn("gov", response.text.replace("gov24", ""))  # no key in the response
 
-    def test_failed_source_keeps_the_previous_snapshot_for_search(self):
+    def test_failed_source_keeps_existing_rows_for_search(self):
         self.collect(self.client(provider(GOV24_ITEMS, BIZINFO_ITEMS)))
         client = self.client(provider(GOV24_ITEMS, httpx.ReadTimeout("slow")))
         result = self.collect(client).json()
@@ -217,7 +225,7 @@ class CollectionApiTests(TestCase):
         self.store.fail_publish = True
         result = self.collect(self.client(provider(GOV24_ITEMS, BIZINFO_ITEMS))).json()
         self.assertEqual(result["status"], "failed")
-        self.assertEqual({s["error_code"] for s in result["sources"]}, {"SNAPSHOT_WRITE_FAILED"})
+        self.assertEqual({s["error_code"] for s in result["sources"]}, {"NOTICE_WRITE_FAILED"})
 
 
 class NoticeSearchTests(TestCase):
@@ -237,6 +245,15 @@ class NoticeSearchTests(TestCase):
 
     def test_search_before_any_collection_is_empty(self):
         self.assertEqual(self.search().json(), {"total": 0, "items": [], "sources": []})
+
+    def test_search_reads_bulk_loaded_rows_without_a_collection_run(self):
+        self.store.load("gov24", GOV24_ITEMS[:2], datetime(2026, 12, 13, 3, 49, tzinfo=timezone.utc))
+        result = self.search(keyword="월세").json()
+        self.assertEqual([i["external_id"] for i in result["items"]], ["G1"])
+        self.assertEqual(result["sources"], [{
+            "source": "gov24", "notice_count": 2, "collected_at": "2026-12-13T03:49:00Z",
+            "dataset_version_id": None, "latest_attempt_failed": False,
+        }])
 
     def test_search_filters_by_keyword_target_and_deadline(self):
         self.client.request("POST", "/api/v1/collections", headers=ADMIN)
@@ -261,18 +278,28 @@ class NoticeSearchTests(TestCase):
 class MappingAndRunnerTests(TestCase):
     def test_mapping_reads_both_sources(self):
         gov = to_notice("gov24", GOV24_ITEMS[1])
-        self.assertEqual(gov.audiences, ["business"])
-        self.assertEqual(gov.source_url, "https://www.gov.kr/portal/rcvfvrSvc/dtlEx/G2")
-        self.assertIsNone(gov.deadline)
-        self.assertEqual(to_notice("gov24", GOV24_ITEMS[0]).deadline, date(2099, 12, 31))
+        self.assertEqual((gov.target, gov.audiences), ("소상공인||법인/시설/단체", ["business"]))
+        self.assertEqual(gov.url, "https://www.gov.kr/portal/rcvfvrSvc/dtlEx/G2")
+        self.assertEqual((gov.deadline_end, gov.deadline_type), (None, "상시신청"))
+        self.assertEqual(to_notice("gov24", GOV24_ITEMS[0]).deadline_end, date(2099, 12, 31))
+        self.assertEqual(to_notice("gov24", {"서비스ID": "X", "서비스명": "t", "사용자구분": "개인||소상공인"}).audiences,
+                         ["personal", "business"])
         biz = to_notice("bizinfo", BIZINFO_ITEMS[0])
-        self.assertEqual((biz.deadline, biz.category, biz.audiences), (date(2099, 12, 31), "수출", ["business"]))
+        self.assertEqual((biz.deadline_end, biz.deadline_type, biz.category, biz.audiences),
+                         (date(2099, 12, 31), "기간설정", "수출", ["business"]))
         self.assertIsNone(to_notice("gov24", GOV24_ITEMS[3]))
 
     def test_question_terms_drop_particles_and_filler(self):
         self.assertEqual(question_terms("청년이 받을 수 있는 월세 지원이 있나요?"), ["청년", "월세"])
 
-    def test_runner_answers_from_the_published_snapshot(self):
+    def test_runner_marks_bulk_loaded_rows_as_previous(self):
+        store = MemoryCollectionStore()
+        store.load("gov24", GOV24_ITEMS[:3], datetime(2026, 12, 13, tzinfo=timezone.utc))
+        response = NoticeSearchRunner(store)(uuid4(), ConsultationRequest(question="청년 월세")).response
+        gov24 = response.sources[0]
+        self.assertEqual((gov24.search_status, gov24.freshness, gov24.dataset_version_id), ("ok", "previous", None))
+
+    def test_runner_answers_from_collected_rows(self):
         store = MemoryCollectionStore()
         run = store.start_run(None, None)
         gov = store.start_source(run, "gov24")

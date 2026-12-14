@@ -1,4 +1,3 @@
-from datetime import date
 from typing import Protocol
 from uuid import UUID
 
@@ -23,7 +22,7 @@ class CollectionRepository(Protocol):
 
 
 class PostgresCollectionRepository:
-    """Each source run is a snapshot: notices are written and the run is published in one transaction."""
+    """Records collection runs and upserts the collected notices into public.notice."""
 
     def __init__(self, database: Database):
         self._database = database
@@ -56,26 +55,44 @@ class PostgresCollectionRepository:
         return row["id"]
 
     def publish_source(self, source_run_id: UUID, notices: list[NoticeRecord]) -> None:
-        today = date.today()
+        """Upsert into public.notice and mark the source run succeeded, in one transaction.
+
+        Raw fields from the API overwrite the row. Fields the bulk loader derived and the
+        API does not give (region, conditions, a gov24 URL with svcSeq) keep their stored value.
+        """
         with self._database.connection() as conn, conn.cursor() as cursor:
             cursor.executemany(
                 """
-                insert into public.notices (
-                    dataset_version_id, external_id, title, source_url, target_text, summary_text,
-                    region, category, deadline, source_updated_at, criteria, is_closed
-                ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                on conflict (dataset_version_id, external_id) do update set
-                    title = excluded.title, source_url = excluded.source_url,
-                    target_text = excluded.target_text, summary_text = excluded.summary_text,
-                    region = excluded.region, category = excluded.category, deadline = excluded.deadline,
-                    source_updated_at = excluded.source_updated_at, criteria = excluded.criteria,
-                    is_closed = excluded.is_closed
+                insert into public.notice as n (
+                    source, source_id, title, agency, agency_type, target, region, category, summary,
+                    apply_method, deadline_type, deadline_text, deadline_end, conditions, url,
+                    updated_at, data_as_of
+                ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                on conflict (source, source_id) do update set
+                    title = excluded.title,
+                    agency = coalesce(excluded.agency, n.agency),
+                    agency_type = coalesce(excluded.agency_type, n.agency_type),
+                    target = coalesce(excluded.target, n.target),
+                    region = coalesce(n.region, excluded.region),
+                    category = coalesce(excluded.category, n.category),
+                    summary = coalesce(excluded.summary, n.summary),
+                    apply_method = coalesce(excluded.apply_method, n.apply_method),
+                    deadline_type = case when excluded.deadline_end is not null
+                                         then excluded.deadline_type
+                                         else coalesce(n.deadline_type, excluded.deadline_type) end,
+                    deadline_text = coalesce(excluded.deadline_text, n.deadline_text),
+                    deadline_end = excluded.deadline_end,
+                    conditions = coalesce(n.conditions, excluded.conditions),
+                    url = coalesce(n.url, excluded.url),
+                    updated_at = coalesce(excluded.updated_at, n.updated_at),
+                    data_as_of = excluded.data_as_of
                 """,
                 [
                     (
-                        source_run_id, n.external_id, n.title, n.source_url, n.target_text, n.summary_text,
-                        n.region, n.category, n.deadline, n.source_updated_at, Jsonb(n.criteria),
-                        n.deadline is not None and n.deadline < today,
+                        n.source, n.source_id, n.title, n.agency, n.agency_type, n.target, n.region,
+                        n.category, n.summary, n.apply_method, n.deadline_type, n.deadline_text,
+                        n.deadline_end, None if n.conditions is None else Jsonb(n.conditions), n.url,
+                        n.updated_at,
                     )
                     for n in notices
                 ],

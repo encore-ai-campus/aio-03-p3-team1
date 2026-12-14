@@ -33,9 +33,9 @@ def run_collection(
     x_collection_token: Annotated[str | None, Header()] = None,
     payload: Annotated[CollectionRequest | None, Body()] = None,
 ):
-    """정부24·기업마당에서 몇 페이지를 읽어 출처별 공고 스냅샷을 새로 게시합니다.
+    """정부24·기업마당에서 몇 페이지를 읽어 notice 테이블에 upsert합니다.
 
-    실패한 출처는 이전에 게시된 스냅샷이 그대로 검색에 쓰입니다.
+    실패한 출처는 기존 행이 그대로 검색에 쓰입니다.
     """
     _require_admin(request, x_collection_token)
     return request.app.state.collection.collect(payload or CollectionRequest())

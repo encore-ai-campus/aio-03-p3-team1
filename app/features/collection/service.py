@@ -16,9 +16,9 @@ logger = logging.getLogger(__name__)
 
 
 class CollectionService:
-    """Fetch a few pages per source and publish each source as a new notices snapshot.
+    """Fetch a few pages per source and upsert them into public.notice.
 
-    A source that fails keeps its previous published snapshot, so search still works.
+    A source that fails keeps its existing rows, so search still works.
     """
 
     def __init__(
@@ -109,8 +109,8 @@ class CollectionService:
             try:
                 self._repository.publish_source(source_run_id, list(notices.values()))
             except Exception as exc:
-                logger.error("Could not publish %s snapshot (%s)", source, type(exc).__name__)
-                error_code = "SNAPSHOT_WRITE_FAILED"
+                logger.error("Could not upsert %s notices (%s)", source, type(exc).__name__)
+                error_code = "NOTICE_WRITE_FAILED"
 
         if error_code is not None:
             try:

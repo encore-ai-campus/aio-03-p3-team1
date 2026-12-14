@@ -25,7 +25,10 @@ def search_notices(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
 ):
-    """마지막으로 수집에 성공한 출처별 스냅샷에서만 검색합니다. 외부 API는 호출하지 않습니다."""
+    """public.notice에서 검색합니다. 외부 API는 호출하지 않습니다.
+
+    `sources`는 출처별 건수, 마지막 적재 시각, 최근 수집 실패 여부입니다.
+    """
     repository = request.app.state.notices
     query = SearchQuery(
         terms=split_terms(keyword),

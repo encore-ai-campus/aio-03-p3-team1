@@ -72,6 +72,10 @@ class NoticeSearchRunner:
                 steps.append(self._step(node, "failed", started, {"candidate_count": 0}, "DATA_NOT_COLLECTED"))
                 continue
 
+            # latest_verified only when the newest API collection for this source succeeded;
+            # bulk-loaded rows with no recorded run, or a failed latest run, are "previous".
+            stale = published.latest_attempt_failed or published.dataset_version_id is None
+            freshness = "previous" if stale else "latest_verified"
             query = SearchQuery(
                 terms=terms, match_all=False, audience=audience if source == "gov24" else None,
                 sources=(source,), limit=CANDIDATES_PER_SOURCE,
@@ -86,7 +90,8 @@ class NoticeSearchRunner:
                 candidate_count=len(found),
                 dataset_version_id=published.dataset_version_id,
                 collected_at=published.collected_at,
-                freshness="previous" if published.latest_attempt_failed else "latest_verified",
+                freshness=freshness,
+                error_code="LATEST_COLLECTION_FAILED" if published.latest_attempt_failed else None,
             ))
             candidates.extend(
                 Candidate(
@@ -95,10 +100,10 @@ class NoticeSearchRunner:
                 )
                 for n in found
             )
-            steps.append(self._step(node, "fallback" if published.latest_attempt_failed else "succeeded", started, {
+            steps.append(self._step(node, "fallback" if stale else "succeeded", started, {
                 "candidate_count": len(found),
                 "candidate_external_ids": [n.external_id for n in found],
-                "fallback_used": published.latest_attempt_failed,
+                "fallback_used": stale,
             }))
 
         complete = all(s.search_status != "unavailable" for s in sources)
@@ -134,6 +139,6 @@ class NoticeSearchRunner:
         for s in sources:
             if s.search_status == "unavailable":
                 parts.append(f"{names[s.source]} 자료는 아직 수집되지 않아 확인하지 못했습니다.")
-            elif s.freshness == "previous":
+            elif s.error_code == "LATEST_COLLECTION_FAILED":
                 parts.append(f"{names[s.source]}는 최근 수집에 실패해 이전에 수집한 자료로 찾았습니다.")
         return " ".join(parts)
