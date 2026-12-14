@@ -9,11 +9,17 @@ from app.core.database import Database
 from app.core.errors import register_error_handlers
 from app.features.auth.routes import router as auth_router
 from app.features.auth.supabase import SupabaseAuthenticator
+from app.features.collection.repository import CollectionRepository, PostgresCollectionRepository
+from app.features.collection.routes import router as collection_router
+from app.features.collection.service import CollectionService
 from app.features.consultations.execution import ConsultationRunner
 from app.features.consultations.repository import ConsultationRepository, PostgresConsultationRepository
 from app.features.consultations.routes import router as consultations_router
+from app.features.consultations.search_runner import NoticeSearchRunner
 from app.features.consultations.service import ConsultationService
 from app.features.health.routes import router as health_router
+from app.features.notices.repository import NoticeRepository, PostgresNoticeRepository
+from app.features.notices.routes import router as notices_router
 
 
 def create_app(
@@ -24,11 +30,25 @@ def create_app(
     supabase_auth: SupabaseAuthenticator | None = None,
     repository: ConsultationRepository | None = None,
     runner: ConsultationRunner | None = None,
+    notice_repository: NoticeRepository | None = None,
+    collection_repository: CollectionRepository | None = None,
+    collection_client_factory=None,
 ) -> FastAPI:
     settings = settings if settings is not None else Settings()
     database = database if database is not None else Database(settings)
     app = FastAPI(title="혜택지킴이 AI API", version="0.1.0")
+    app.state.settings = settings
     app.state.database = database
+    app.state.notices = PostgresNoticeRepository(database) if notice_repository is None else notice_repository
+    app.state.collection = CollectionService(
+        settings,
+        PostgresCollectionRepository(database) if collection_repository is None else collection_repository,
+        collection_client_factory,
+    )
+    if runner is None and repository is None:
+        # With the real database, answer consultations from the collected notices
+        # until the LangGraph runner is connected.
+        runner = NoticeSearchRunner(app.state.notices)
     app.state.supabase_auth = SupabaseAuthenticator(settings) if supabase_auth is None else supabase_auth
     app.state.authenticator = app.state.supabase_auth if authenticator is None else authenticator
     app.state.consultations = ConsultationService(
@@ -45,6 +65,8 @@ def create_app(
     app.include_router(auth_router)
     app.include_router(health_router)
     app.include_router(consultations_router)
+    app.include_router(collection_router)
+    app.include_router(notices_router)
     return app
 
 

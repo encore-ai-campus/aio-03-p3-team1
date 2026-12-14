@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     supabase_publishable_key: SecretStr | None = None
     gov24_service_key: SecretStr | None = None
     bizinfo_service_key: SecretStr | None = None
+    collection_admin_token: SecretStr | None = None
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"])
     database_timeout_seconds: int = Field(default=3, ge=2)
     auth_timeout_seconds: float = Field(default=5.0, gt=0)
+    public_api_timeout_seconds: float = Field(default=15.0, gt=0)

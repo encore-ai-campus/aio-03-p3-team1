@@ -49,11 +49,13 @@ tests/                        # API 계약과 접근 권한 시험
 | `POST /api/v1/auth/signup` | `email`, 8자 이상 `password`, 선택값 `display_name`으로 가입을 요청합니다. |
 | `POST /api/v1/auth/refresh` | JSON의 `refresh_token`으로 액세스 토큰과 리프레시 토큰을 다시 발급합니다. |
 | `POST /api/v1/auth/logout` | `Authorization: Bearer <access_token>`으로 현재 세션의 리프레시 토큰을 폐기하고 `204`를 반환합니다. |
-| `POST /api/v1/consultations` | 로그인과 입력을 검증하고 상담 요청을 생성합니다. `ConsultationRunner`를 연결하면 계약에 맞는 응답과 실행 로그를 저장합니다. 기본 앱에서는 상담 로직이 연결되기 전까지 `503 CONSULTATION_UNAVAILABLE`을 반환합니다. |
+| `POST /api/v1/consultations` | 로그인과 입력을 검증하고 상담 요청을 생성합니다. 기본 앱은 수집된 공고를 검색하는 템플릿 실행기(`NoticeSearchRunner`)로 답합니다. 정부24는 개인 조건, 기업마당은 사업자 조건일 때 검색하며 자료가 없는 출처는 `unavailable`, 최근 수집이 실패한 출처는 `previous`로 표시합니다. LangGraph 실행기를 `runner`로 넘기면 교체됩니다. |
 | `GET /api/v1/consultations/{request_id}/trace` | 로그인한 사용자가 소유한 요청의 기록을 조회합니다. |
+| `POST /api/v1/collections` | `X-Collection-Token` 헤더가 `COLLECTION_ADMIN_TOKEN`과 같을 때 정부24·기업마당을 출처별로 몇 페이지(기본 2페이지×50건) 읽어 `notices`에 새 스냅샷으로 저장하고 `collection_runs`·`collection_source_runs`·`collection_attempts`에 기록합니다. 토큰이 설정되지 않으면 `503 COLLECTION_DISABLED`입니다. |
+| `GET /api/v1/notices` | `keyword`, `target`(`일반`·`사업자`), `source`, `include_closed`, `limit`, `offset`으로 DB만 검색합니다. 로그인은 필요 없고 외부 API는 호출하지 않습니다. |
 | `GET /health/ready` | PostgreSQL에서 상담 테이블을 읽을 수 있으면 `200 ready`를 반환합니다. |
 
-LangGraph 실행기는 `ConsultationRunner`에 연결합니다. OpenAI 답변 생성과 DB에 공고를 적재하는 수집 작업은 후속 구현입니다.
+LangGraph 실행기는 `ConsultationRunner`에 연결합니다. OpenAI 답변 생성과 스케줄 수집, 재시도 정책은 후속 구현입니다.
 
 로그인 응답은 `access_token`, `refresh_token`, `token_type`, `expires_in`, `user`를 반환합니다. 프로필과 상담 요청에는 액세스 토큰을 보냅니다. 로그인에는 기존 Supabase Auth 계정을 사용하고, 프로필 이름은 Supabase 사용자 메타데이터의 `full_name` 또는 `name`을 읽습니다.
 
@@ -76,7 +78,24 @@ uv run --locked python -X utf8 -m app.features.collection.sample_apis bizinfo
 uv run --locked python -X utf8 -m app.features.collection.sample_apis all --limit 2
 ```
 
-출처별로 첫 페이지만 읽고 원본 응답 JSON을 터미널에서 확인합니다. Supabase DB에는 쓰지 않습니다. 실제 적재 작업은 수집할 페이지와 필드를 정한 뒤 별도로 연결합니다.
+출처별로 첫 페이지만 읽고 원본 응답 JSON을 터미널에서 확인합니다. Supabase DB에는 쓰지 않습니다.
+
+## 공고 수집과 검색
+
+`supabase/migrations/20261214000000_api_collection_runs.sql`을 먼저 적용합니다. GitHub Actions가 아닌 API에서 시작한 수집도 `collection_runs`에 기록할 수 있게 합니다.
+
+```powershell
+# .env에 COLLECTION_ADMIN_TOKEN=<임의의 긴 문자열> 추가 후
+$headers = @{ 'X-Collection-Token' = $env:COLLECTION_ADMIN_TOKEN }
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/collections -Headers $headers
+Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/notices?keyword=청년&target=일반'
+```
+
+- 본문은 생략할 수 있습니다. `{"sources":["gov24"],"pages":2,"per_page":50}`처럼 출처와 양을 고를 수 있고, GitHub Actions에서 호출할 때는 `github_run_id`, `github_run_attempt`를 함께 보냅니다.
+- 출처마다 새 스냅샷을 만들고, 저장과 게시(`published_at`)를 한 트랜잭션으로 처리합니다. 검색은 출처별로 마지막에 게시된 스냅샷만 읽으므로 한 출처의 수집이 실패해도 이전 자료로 검색됩니다.
+- 실패는 `error_code`로 남습니다: `SOURCE_KEY_MISSING`, `SOURCE_TIMEOUT`, `SOURCE_CONNECTION_FAILED`, `SOURCE_API_ERROR`(기관 오류코드·HTTP 오류), `RESPONSE_FORMAT_CHANGED`, `NO_VALID_NOTICES`(ID·제목이 있는 항목 없음), `SNAPSHOT_WRITE_FAILED`.
+- `target=일반`은 정부24 `사용자구분`의 개인·가구, `target=사업자`는 소상공인·법인 등과 기업마당 공고 전체입니다. 마감일은 신청기한 문자열의 마지막 날짜로 추정하며, 날짜가 없으면(상시 등) 마감되지 않은 것으로 봅니다.
+- 기업마당 응답의 필드 이름(`pblancId`, `pblancNm` 등)은 실제 응답으로 아직 확인하지 않았습니다. 샘플 스크립트로 응답을 보고 다르면 `app/features/collection/mapping.py`를 맞춥니다.
 
 ## 테스트
 
