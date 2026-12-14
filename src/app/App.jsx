@@ -38,6 +38,7 @@ import { initialProfile } from '../features/profile/profileData.js'
 import MyProfilePage from '../features/profile/MyProfilePage.jsx'
 import RecommendPage from '../features/profile/RecommendPage.jsx'
 import {
+  fromJudgeProfile,
   readMyProfile,
   toJudgeProfile,
   writeMyProfile,
@@ -196,9 +197,19 @@ export default function App() {
     )
   }
 
+  // 챗봇이 대화에서 알아낸 조건을 내 프로필 선택값에도 반영한다.
+  function setProfileFromChat(nextProfile) {
+    setProfile(nextProfile)
+    const nextMy = fromJudgeProfile(profile, nextProfile, myProfile)
+    if (JSON.stringify(nextMy) === JSON.stringify(myProfile)) return
+    setMyProfile(nextMy)
+    writeMyProfile(browserStorage(), nextMy)
+    syncConditions(nextProfile)
+  }
+
   const chat = useConsultation({
     profile,
-    setProfile,
+    setProfile: setProfileFromChat,
     navigate,
     setKind,
     onToast: showToast,

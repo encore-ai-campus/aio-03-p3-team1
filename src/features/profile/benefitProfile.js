@@ -223,3 +223,77 @@ export function toJudgeProfile(profile) {
     workers: biz && profile.workers ? profile.workers : 'unknown',
   }
 }
+
+// ── 상담에서 바뀐 조건을 내 프로필 칸으로 되돌려 넣기 ──────────
+// 챗봇이 대화에서 뽑은 조건(판정 형식)을 내 프로필 선택값(코드)으로 바꾼다.
+// 상담에서 실제로 바뀐 항목만 반영하고, 사용자가 고른 나머지 칸은 그대로 둔다.
+const longSido = {
+  충청북도: '충북', 충청남도: '충남', 전라북도: '전북', 전북특별자치도: '전북',
+  전라남도: '전남', 경상북도: '경북', 경상남도: '경남',
+}
+
+function splitRegion(region) {
+  const [first = '', ...rest] = region.trim().split(/\s+/)
+  const sido =
+    longSido[first] ?? sidoList.find((name) => first.startsWith(name)) ?? ''
+  return { sido, sigungu: sido ? rest.join(' ') : '' }
+}
+
+function bucket(value, steps) {
+  const number = Number(value)
+  if (value === '' || Number.isNaN(number)) return ''
+  return String(steps.filter((step) => number >= step).pop() ?? steps[0])
+}
+
+const known = (value) => value !== '' && value !== 'unknown' && value != null
+
+export function fromJudgeProfile(previous, next, my) {
+  const changed = (key) => known(next[key]) && next[key] !== previous[key]
+  const result = { ...my }
+  const without = (list, codes) => list.filter((code) => !codes.includes(code))
+  const withCode = (list, code) => (list.includes(code) ? list : [...list, code])
+
+  if (changed('age')) result.age = String(next.age)
+  if (changed('region')) {
+    const { sido, sigungu } = splitRegion(next.region)
+    if (sido) Object.assign(result, { sido, sigungu })
+  }
+  if (changed('job')) {
+    const jobCode = { seeking: 'JA0327', working: 'JA0326' }[next.job]
+    if (jobCode)
+      result.status = withCode(without(result.status, ['JA0327', 'JA0326']), jobCode)
+    else if (next.job === 'student' && !result.status.some((c) => studentCodes.includes(c)))
+      result.status = withCode(result.status, 'JA0320')
+  }
+  if (changed('income') && incomeBand[result.income] !== next.income) {
+    result.income = { low: 'JA0201', mid: 'JA0203', high: 'JA0204' }[next.income] ?? result.income
+  }
+  if (changed('household')) {
+    result.household =
+      next.household === 'one'
+        ? withCode(without(result.household, familyCodes), 'JA0404')
+        : without(result.household, ['JA0404'])
+  }
+  if (changed('housing')) {
+    result.household =
+      next.housing === 'rent'
+        ? withCode(result.household, 'JA0412')
+        : without(result.household, ['JA0412'])
+  }
+
+  // 사업 조건이 대화에 나오면 사업자 정보도 켠다.
+  const bizKeys = ['bizRegion', 'industry', 'years', 'revenue', 'workers']
+  if (bizKeys.some(changed)) {
+    result.isBusiness = true
+    if (changed('bizRegion')) {
+      const { sido } = splitRegion(next.bizRegion)
+      if (sido) result.bizSido = sido
+    }
+    if (changed('industry'))
+      result.industry = next.industry === 'food' ? 'JA1201' : 'JA1299'
+    if (changed('years')) result.bizYears = bucket(next.years, [0, 1, 3, 7])
+    if (changed('revenue')) result.revenue = next.revenue
+    if (changed('workers')) result.workers = bucket(next.workers, [0, 1, 5, 50])
+  }
+  return result
+}
