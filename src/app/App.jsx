@@ -13,7 +13,14 @@ import { info } from '../features/landing/info.js'
 import ExplorePage from '../features/benefits/ExplorePage.jsx'
 import BenefitCard from '../features/benefits/BenefitCard.jsx'
 import BenefitDetail from '../features/benefits/BenefitDetail.jsx'
-import { byId } from '../features/benefits/benefitsData.js'
+import {
+  benefits,
+  byId,
+  dayCount,
+  findBenefit,
+} from '../features/benefits/benefitsData.js'
+import { useNotices } from '../features/benefits/useNotices.js'
+import { isDemoMode } from '../shared/config.js'
 import ChatPage from '../features/consultation/ChatPage.jsx'
 import { useConsultation } from '../features/consultation/useConsultation.js'
 import ProfileDialog from '../features/profile/ProfileDialog.jsx'
@@ -76,14 +83,23 @@ export default function App() {
     ...toJudgeProfile(myProfile),
   }))
   const [savedData, setSavedData] = useState(() =>
-    readSavedData(browserStorage(), Object.keys(byId)),
+    readSavedData(browserStorage(), isDemoMode ? Object.keys(byId) : null),
   )
   const [detailId, setDetailId] = useState(null)
   const [profileKind, setProfileKind] = useState(null)
   const [infoKey, setInfoKey] = useState(null)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
-  const item = byId[detailId]
+  const notices = useNotices()
+  const item = findBenefit(detailId)
+  // 홈 카드: 실제 공고면 마감이 가까운 4건, 예시면 정해 둔 4건
+  const homeItems =
+    notices.source === 'api'
+      ? benefits
+          .filter((benefit) => benefit.due && dayCount(benefit.due) >= 0)
+          .sort((a, b) => dayCount(a.due) - dayCount(b.due))
+          .slice(0, 4)
+      : homeBenefits.map(findBenefit)
 
   useEffect(() => {
     writeSavedData(browserStorage(), savedData)
@@ -295,7 +311,7 @@ export default function App() {
                 onCategory={onCategory}
                 onDetail={setDetailId}
               >
-                {homeBenefits.map((id) => renderCard(byId[id]))}
+                {homeItems.map(renderCard)}
               </HomePage>
             }
           />
@@ -368,7 +384,7 @@ export default function App() {
             path="saved"
             element={
               <SavedPage
-                items={savedData.saved.map((id) => byId[id]).filter(Boolean)}
+                items={savedData.saved.map(findBenefit).filter(Boolean)}
                 renderCard={renderCard}
                 onExplore={() => navigate('explore')}
               />
@@ -414,7 +430,7 @@ export default function App() {
             closeLabel="혜택 상세 닫기"
             onDismiss={() => setDetailId(null)}
           >
-            혜택 상세 · 예시 공고
+            {item.source ? '혜택 상세 · ' + item.sourceName : '혜택 상세 · 예시 공고'}
           </ModalHeading>
           <div className="dialog-body" id="detailContent">
             <BenefitDetail

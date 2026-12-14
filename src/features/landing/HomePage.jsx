@@ -25,14 +25,19 @@ export default function HomePage({
             {brand.tagline}
           </p>
           <h1>
-            당신의 다음 시작에,
+            받을 수 있는 정부 지원금,
             <br />
-            <span className="hero-accent">꼭 맞는 혜택을 찾아요.</span>
+            <span className="hero-accent">놓치기 전에 찾아 드려요.</span>
           </h1>
           <p className="hero-copy">
-            지금의 상황을 말하면 받을 수 있는 혜택을 찾고,{' '}
+            정부24와 기업마당에 흩어진 1만여 개 지원 중에서{' '}
             <br />
-            조건 확인부터 신청 준비까지 하나씩 함께 정리해 드려요.
+            상황만 말하면 받을 수 있는 것만 골라 마감 순으로 알려 드려요.
+          </p>
+          <p className="hero-meaning">
+            <b>줍줍</b>은 &lsquo;떨어진 걸 하나씩 줍는다&rsquo;는 말이에요.
+            흩어진 지원금에서 내 몫을 <b>찾아 줍고</b>, 마감 전에{' '}
+            <b>챙겨 줍는다</b>는 뜻으로 지었어요.
           </p>
           <div className="hero-actions">
             <button
@@ -40,7 +45,7 @@ export default function HomePage({
               className="btn"
               onClick={() => onNavigate('chat')}
             >
-              AI 상담 시작하기 <span aria-hidden="true">→</span>
+              내 지원금 찾아보기 <span aria-hidden="true">→</span>
             </button>
             <button
               type="button"
@@ -186,12 +191,12 @@ export default function HomePage({
               <i className="browser-dot"></i>
               <i className="browser-dot"></i>
               <i className="browser-dot"></i>
-              <span className="browser-address">혜택지킴이 / 혜택 탐색</span>
+              <span className="browser-address">{brand.name} / 혜택 탐색</span>
             </div>
             <div className="mini-nav">
               <b className="mini-brand">
                 <Icon name="shield" />
-                혜택지킴이
+                {brand.name}
               </b>
               <span className="selected">혜택 탐색</span>
               <span>AI 맞춤상담</span>
@@ -289,12 +294,12 @@ export default function HomePage({
               <i className="browser-dot"></i>
               <i className="browser-dot"></i>
               <i className="browser-dot"></i>
-              <span className="browser-address">혜택지킴이 / AI 맞춤상담</span>
+              <span className="browser-address">{brand.name} / AI 맞춤상담</span>
             </div>
             <div className="mini-nav">
               <b className="mini-brand">
                 <Icon name="shield" />
-                혜택지킴이
+                {brand.name}
               </b>
               <span>혜택 탐색</span>
               <span className="selected">AI 맞춤상담</span>
@@ -372,7 +377,7 @@ export default function HomePage({
               <i className="browser-dot"></i>
               <i className="browser-dot"></i>
               <i className="browser-dot"></i>
-              <span className="browser-address">혜택지킴이 / 조건 확인</span>
+              <span className="browser-address">{brand.name} / 조건 확인</span>
             </div>
             <div className="mini-content" style={{ padding: '25px' }}>
               <div className="mini-title">
@@ -464,7 +469,7 @@ export default function HomePage({
               <i className="browser-dot"></i>
               <i className="browser-dot"></i>
               <span className="browser-address">
-                혜택지킴이 / 나의 신청 준비
+                {brand.name} / 나의 신청 준비
               </span>
             </div>
             <div className="mini-content" style={{ padding: '25px' }}>
@@ -600,6 +605,15 @@ export default function HomePage({
             </h2>
           </div>
           <div className="faq-list">
+            <details>
+              <summary>줍줍은 무슨 뜻이에요?</summary>
+              <p>
+                원래 &lsquo;줍줍&rsquo;은 땅에 떨어진 것을 하나씩 주워 담는다는 말이에요.
+                줍줍 AI는 정부24와 기업마당에 흩어진 지원 1만여 개 중 내가 받을 수
+                있는 것을 찾아 줍고, 마감 전에 알려 드려서 신청까지 놓치지 않게
+                챙겨 줍는다는 의미로 지었어요.
+              </p>
+            </details>
             <details>
               <summary>어떤 정보를 준비하면 되나요?</summary>
               <p>

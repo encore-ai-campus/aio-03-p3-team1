@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import Icon from '../../shared/Icon.jsx'
+import { brand } from '../../shared/Brand.jsx'
 import ProfileFields from '../profile/ProfileFields.jsx'
 import { formatProfileValue } from '../profile/profileData.js'
 import { consultationSamples } from './consultationDemo.js'
@@ -95,7 +96,7 @@ export default function ChatPage({
             <div className="chat-panel-head">
               <strong>
                 <Icon name="spark" />
-                혜택지킴이와 이야기하기
+                {brand.name}과 이야기하기
               </strong>
               <button type="button" id="newChat" onClick={() => chat.reset()}>
                 새 상담
@@ -143,7 +144,7 @@ export default function ChatPage({
                     )}
                     <div className="bubble">
                       {role === 'assistant' && (
-                        <div className="assistant-label">혜택지킴이</div>
+                        <div className="assistant-label">{brand.name}</div>
                       )}
                       {text}
                     </div>

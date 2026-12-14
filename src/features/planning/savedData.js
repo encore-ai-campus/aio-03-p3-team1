@@ -9,12 +9,14 @@ export function readSavedData(storage, allowedIds) {
     const raw = JSON.parse(storage.getItem(storageKey) || 'null')
     if (!Array.isArray(raw?.saved) || !Array.isArray(raw?.scheduled))
       return initialSavedData()
-    const allowed = new Set(allowedIds)
-    const keep = (ids) => [...new Set(ids.filter((id) => allowed.has(id)))]
+    // allowedIds가 null이면(실제 공고 사용) 공고를 불러오기 전이라 id를 거르지 않는다.
+    const allowed = allowedIds ? new Set(allowedIds) : null
+    const ok = (id) => (allowed ? allowed.has(id) : typeof id === 'string')
+    const keep = (ids) => [...new Set(ids.filter(ok))]
     const docs = Object.fromEntries(
       Object.entries(raw.docs ?? {}).filter(
         ([id, checks]) =>
-          allowed.has(id) &&
+          ok(id) &&
           checks &&
           typeof checks === 'object' &&
           !Array.isArray(checks),

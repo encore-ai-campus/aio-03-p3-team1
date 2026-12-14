@@ -2,6 +2,7 @@ import Icon from '../../shared/Icon.jsx'
 import {
   dateLabel,
   dayCount,
+  formatStamp,
   judge,
   usesPreviousData,
   verdictLabels,
@@ -69,13 +70,13 @@ export default function BenefitCard({
       <div className="benefit-info">
         <div className="benefit-meta">
           <StatusBadge verdict={verdict} />
-          <span>예시 공고</span>
+          <span>{item.source ? item.sourceName : '예시 공고'}</span>
         </div>
         <h3>{item.name}</h3>
         <p>{item.description}</p>
         <div className="benefit-value">
           {item.value}
-          <small>예시</small>
+          {!item.source && <small>예시</small>}
         </div>
         <div className="card-deadline">
           <span>
@@ -109,7 +110,11 @@ export default function BenefitCard({
           </button>
         </div>
         <div className={stale ? 'card-stamp stale' : 'card-stamp'}>
-          {stale ? '이전 자료 예시 · 12.09 03:10' : '수집 예시 · 12.10 03:00'}
+          {item.source
+            ? '수집 · ' + formatStamp(item.dataAsOf)
+            : stale
+              ? '이전 자료 예시 · 12.09 03:10'
+              : '수집 예시 · 12.10 03:00'}
         </div>
       </div>
     </article>
