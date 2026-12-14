@@ -6,7 +6,7 @@ export const brand = {
   tagline: '흩어진 정부 지원금, 내 것만 골라 줍줍',
 }
 
-// 로고: 허리를 숙여 바닥의 동전을 줍는 사람 (옆모습). 배경색은 .brand-mark가 칠한다.
+// 로고: 몸을 앞으로 숙여 바닥의 동전을 줍는 사람 (옆모습). 배경색은 .brand-mark가 칠한다.
 // 같은 그림이 public/favicon.svg(브라우저 탭 아이콘)에도 있다.
 export function BrandMark() {
   return (
@@ -19,28 +19,30 @@ export function BrandMark() {
           strokeWidth="1.4"
           strokeLinecap="round"
         />
+        {/* 머리 */}
+        <circle cx="26.6" cy="12.8" r="3.8" fill="#fff" />
+        {/* 앞으로 숙인 등 */}
         <path
-          d="M14 19Q19 13.5 24.5 17"
+          d="M12 22Q15.5 15.5 23 15"
           stroke="#fff"
-          strokeWidth="3.6"
+          strokeWidth="4.8"
           strokeLinecap="round"
         />
+        {/* 다리 */}
         <path
-          d="M14 19l1 6.5-2 6.5M14 19l4 6.5v6.5"
+          d="M12 22.2 10.8 32.4M12 22.2l4.4 10.2"
           stroke="#fff"
-          strokeWidth="3"
+          strokeWidth="3.8"
           strokeLinecap="round"
-          strokeLinejoin="round"
         />
-        <circle cx="28" cy="19.6" r="3.5" fill="#fff" />
+        {/* 동전으로 뻗은 팔 */}
         <path
-          d="M23.5 17.6l1.8 5.4.9 4.8"
+          d="M22 16.2 25.6 27.6"
           stroke="#fff"
-          strokeWidth="2.6"
+          strokeWidth="3.4"
           strokeLinecap="round"
-          strokeLinejoin="round"
         />
-        <circle cx="27.2" cy="31" r="2.7" fill="#ffd34d" />
+        <circle cx="26.8" cy="31" r="3" fill="#ffd34d" />
       </svg>
     </span>
   )
