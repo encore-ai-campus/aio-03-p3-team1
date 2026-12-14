@@ -1,11 +1,14 @@
 import asyncio
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from unittest import TestCase
 from uuid import UUID
 
 import httpx
+from psycopg.errors import UndefinedTable
 
 from app.core.config import Settings
+from app.core.database import Database
 from app.features.auth.supabase import SupabaseAuthenticator
 from app.features.consultations.execution import ConsultationExecution
 from app.features.consultations.schemas import ConsultationResponse, SourceResult
@@ -112,6 +115,19 @@ class ApiTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json(), {"status": "not_ready"})
 
+    def test_ready_rejects_database_with_only_initial_schema(self):
+        class InitialSchemaDatabase(Database):
+            @contextmanager
+            def connection(self):
+                yield self
+
+            def execute(self, query):
+                if "public.user_benefit_states" in query:
+                    raise UndefinedTable("user state migration is missing")
+
+        client = TestApiClient(create_app(settings=self.settings, database=InitialSchemaDatabase(self.settings)))
+        self.assertEqual(client.get("/health/ready").status_code, 503)
+
     def test_app_starts_with_empty_optional_configuration(self):
         response = TestApiClient(create_app(settings=Settings(
             _env_file=None, database_url=None, supabase_url=None, supabase_publishable_key=None
@@ -144,6 +160,35 @@ class ApiTests(TestCase):
         self.assertEqual(trace.status_code, 200)
         self.assertEqual(trace.json()["status"], "failed")
         self.assertNotIn("지원이 있나요", trace.text)
+
+    def test_wired_consultation_uses_catalog_and_protects_condition_draft(self):
+        from app.features.benefits.schemas import BenefitPage
+
+        class EmptyCatalog:
+            def search(self, *, source, **_params):
+                return BenefitPage(items=[], total=0, page=1, page_size=6, sources=[
+                    SourceResult(source=source, search_status="empty", candidate_count=0, freshness="latest_verified"),
+                ])
+
+        client = TestApiClient(create_app(
+            settings=self.settings, authenticator=SupabaseAuthenticator(self.settings, self.auth_client),
+            repository=self.repository, benefits=EmptyCatalog(),
+        ))
+        draft_path = "/api/v1/consultations/conditions/extract"
+        self.assertEqual(client.post(draft_path, json={"question": "29살입니다."}).status_code, 401)
+        draft = client.post(draft_path, json={"question": "29살입니다."}, headers=AUTH)
+        self.assertEqual(draft.json()["suggested_conditions"]["personal"]["age_years"], 29)
+        self.assertEqual(draft.headers["cache-control"], "no-store")
+
+        response = client.post("/api/v1/consultations", json={"question": "지원이 있나요?"}, headers=AUTH)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["sources"][0]["search_status"], "empty")
+        self.assertEqual(response.json()["answer_mode"], "template")
+
+        preflight = client.request("OPTIONS", "/api/v1/me/conditions", headers={
+            "Origin": "http://localhost:5173", "Access-Control-Request-Method": "PATCH",
+        })
+        self.assertEqual(preflight.status_code, 200)
 
     def test_workflow_response_is_saved_and_trace_is_private(self):
         def run(request_id, payload):

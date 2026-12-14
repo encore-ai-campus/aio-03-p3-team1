@@ -35,14 +35,3 @@ alter table public.collection_runs
     alter column github_run_attempt drop not null,
     add check ((github_run_id is null) = (github_run_attempt is null)),
     add check (trigger = 'api' or github_run_id is not null);
-
--- Consultations search public.notice. Rows loaded without a recorded collection run
--- have no dataset version, so a search may succeed with dataset_version_id null.
--- Replaces the two checks added by 20261214000003_consultation_source_dates.sql.
-alter table public.consultation_sources
-    drop constraint consultation_sources_has_data_check,
-    drop constraint consultation_sources_search_data_check,
-    add constraint consultation_sources_unavailable_check
-        check ((search_status = 'unavailable') = (freshness = 'unavailable')),
-    add constraint consultation_sources_verified_version_check
-        check (freshness <> 'latest_verified' or dataset_version_id is not null);

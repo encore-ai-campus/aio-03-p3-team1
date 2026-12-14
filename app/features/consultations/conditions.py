@@ -1,0 +1,120 @@
+import re
+from typing import Literal
+
+from app.features.consultations.schemas import (
+    BusinessConditions,
+    ConditionDraft,
+    ConfirmedConditions,
+    PersonalConditions,
+)
+
+
+Scope = Literal["personal", "both"]
+BUSINESS_TERMS = ("가게", "사업자", "사업장", "음식점", "소상공인", "중소기업", "키오스크", "매출", "영업", "근로자", "창업", "업종")
+TOPICS = ("키오스크", "구직", "장학", "육아", "출산", "주거", "창업", "수출", "디지털", "보조기기")
+NUMBER_QUALIFIER = re.compile(r"\s*(?:이상|이하|미만|초과|정도|쯤|가량)")
+WORD_PARTICLE = re.compile(r"(?:이나|에게서|에게|에서는|에서|으로|까지|부터|[을를은는이가와과에로도만])$")
+COMMON_WORDS = set(BUSINESS_TERMS) | {
+    "저는", "제가", "저희", "요즘", "최근", "지원", "지원금", "사업", "공고", "정책", "혜택",
+    "대상", "조건", "문의", "안내", "관련", "정보", "필요", "살고", "거주", "있는데", "없는데",
+    "있나요", "받을", "어떤", "무슨", "뭐가", "알려주세요", "찾아주세요", "운영", "신청",
+}
+REGION = re.compile(
+    r"(?:서울(?:특별시|시)?|부산(?:광역시)?|대구(?:광역시)?|인천(?:광역시)?|광주(?:광역시)?|"
+    r"대전(?:광역시)?|울산(?:광역시)?|세종(?:특별자치시)?|경기(?:도)?|제주(?:특별자치도)?)"
+    r"(?:\s+[가-힣]{1,10}[시군구])?"
+    r"|(?<![가-힣])[가-힣]{2,8}[시군구](?=$|\s|[,.?!]|에서|에\s|입니다|예요)"
+)
+
+
+def consultation_scope(question: str, conditions: ConfirmedConditions | None) -> Scope:
+    business = conditions.business if conditions else None
+    if any(term in question for term in BUSINESS_TERMS) or (business and business.model_dump(exclude_none=True)):
+        return "both"
+    return "personal"
+
+
+def search_topic(question: str) -> str | None:
+    keywords = REGION.sub(" ", question)
+    recognized = next((topic for topic in TOPICS if topic in keywords), None)
+    if recognized:
+        return recognized
+    for word in re.findall(r"[가-힣A-Za-z]{2,}", keywords):
+        if word in COMMON_WORDS or any(word.startswith(prefix) for prefix in ("운영", "있나", "없나", "있어", "없어")):
+            continue
+        term = WORD_PARTICLE.sub("", word)
+        if len(term) >= 2 and term not in COMMON_WORDS:
+            return term
+    return None
+
+
+def draft_locations(question: str, scope: Scope) -> tuple[str | None, str | None]:
+    locations = list(REGION.finditer(question))
+    if not locations:
+        return None, None
+    if scope == "personal":
+        return (locations[0][0] if len(locations) == 1 else None), None
+
+    residence, business = None, None
+    for index, location in enumerate(locations):
+        next_start = locations[index + 1].start() if index + 1 < len(locations) else len(question)
+        context = question[location.end():next_start]
+        if any(word in context for word in ("거주", "살고")):
+            residence = location[0] if residence is None else residence
+        elif any(word in context for word in ("운영", "사업장", "가게", "점포", "영업")):
+            business = location[0] if business is None else business
+    return residence, business
+
+
+def missing_fields(conditions: ConfirmedConditions | None, scope: Scope) -> list[str]:
+    conditions = conditions or ConfirmedConditions()
+    groups = [("personal", conditions.personal, ("residence", "age_years", "income_band"))]
+    if scope == "both":
+        groups.append(("business", conditions.business, ("location", "industry", "operating_years", "employee_count")))
+    return [
+        f"{group}.{field}"
+        for group, values, fields in groups
+        for field in fields
+        if getattr(values, field, None) in (None, "", "unknown")
+    ]
+
+
+def prepare_conditions(question: str, confirmed: ConfirmedConditions | None = None) -> ConditionDraft:
+    confirmed = confirmed or ConfirmedConditions()
+    scope = consultation_scope(question, confirmed)
+    personal = (confirmed.personal or PersonalConditions()).model_dump(exclude_none=True)
+    business = (confirmed.business or BusinessConditions()).model_dump(exclude_none=True)
+    age = re.search(r"(?<!\d)(\d{1,3})\s*(?:살|세)", question)
+    if age and int(age[1]) <= 130 and not NUMBER_QUALIFIER.match(question, age.end()):
+        personal["age_years"] = int(age[1])
+    if "구직자" in question or "구직 중" in question:
+        personal["employment_status"] = "seeking"
+
+    residence, location = draft_locations(question, scope)
+    if residence:
+        personal["residence"] = residence
+    if location:
+        business["location"] = location
+
+    if scope == "both":
+        years = re.search(r"(?<!\d)(\d{1,3})\s*년(?:\s*째|\s*동안|\s*운영|\s*영업)", question)
+        if years:
+            business["operating_years"] = int(years[1])
+        workers = re.search(r"(?:상시\s*)?(?:근로자|직원)\s*(?:수\s*)?(?:는|가|은|이)?\s*(\d{1,9})\s*명", question)
+        if workers and not NUMBER_QUALIFIER.match(question, workers.end()):
+            business["employee_count"] = int(workers[1])
+        if "음식점" in question:
+            business["industry"] = "food"
+        elif "소매업" in question:
+            business["industry"] = "retail"
+        band = re.search(r"연\s*매출\s*(?:은|이)?\s*3\s*억\s*(?:원\s*)?(미만|이상)", question)
+        if band:
+            business["annual_revenue_band"] = "under" if band[1] == "미만" else "over"
+
+    suggested = ConfirmedConditions(personal=personal or None, business=business or None)
+    missing = missing_fields(suggested, scope)
+    message = (
+        "정리한 조건을 확인하고, 아는 항목을 추가로 알려주세요."
+        if missing else "정리한 조건이 맞는지 확인해 주세요."
+    )
+    return ConditionDraft(scope=scope, suggested_conditions=suggested, missing_fields=missing, message=message)

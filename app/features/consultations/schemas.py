@@ -38,6 +38,9 @@ class PersonalConditions(RequestModel):
     residence: StrictStr | None = None
     age_years: NonNegativeInt | None = None
     income_band: StrictStr | None = None
+    employment_status: StrictStr | None = None
+    household_type: StrictStr | None = None
+    housing_status: StrictStr | None = None
 
 
 class BusinessConditions(RequestModel):
@@ -46,6 +49,7 @@ class BusinessConditions(RequestModel):
     operating_years: NonNegativeInt | None = None
     employee_count: NonNegativeInt | None = None
     annual_revenue_krw: NonNegativeInt | None = None
+    annual_revenue_band: StrictStr | None = None
 
 
 class ConfirmedConditions(RequestModel):
@@ -56,6 +60,13 @@ class ConfirmedConditions(RequestModel):
 class ConsultationRequest(RequestModel):
     question: Annotated[StrictStr, Field(min_length=1)]
     confirmed_conditions: ConfirmedConditions | None = None
+
+
+class ConditionDraft(BaseModel):
+    scope: Literal["personal", "both"]
+    suggested_conditions: ConfirmedConditions
+    missing_fields: list[str]
+    message: str
 
 
 class SourceResult(BaseModel):
@@ -82,6 +93,7 @@ class Candidate(BaseModel):
     application_deadline: date | None = None
     verdict: Verdict
     checks: list[ConditionCheck]
+    benefit_id: str | None = None
 
 
 class ConsultationResponse(BaseModel):

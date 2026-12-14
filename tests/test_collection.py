@@ -8,8 +8,6 @@ import httpx
 from app.core.config import Settings
 from app.core.database import DatabaseUnavailable
 from app.features.collection.mapping import to_notice
-from app.features.consultations.search_runner import NoticeSearchRunner, question_terms
-from app.features.consultations.schemas import ConsultationRequest
 from app.features.notices.repository import SourceStatus
 from app.features.notices.schemas import Notice, SourceVersion
 from app.main import create_app
@@ -288,27 +286,3 @@ class MappingAndRunnerTests(TestCase):
         self.assertEqual((biz.deadline_end, biz.deadline_type, biz.category, biz.audiences),
                          (date(2099, 12, 31), "기간설정", "수출", ["business"]))
         self.assertIsNone(to_notice("gov24", GOV24_ITEMS[3]))
-
-    def test_question_terms_drop_particles_and_filler(self):
-        self.assertEqual(question_terms("청년이 받을 수 있는 월세 지원이 있나요?"), ["청년", "월세"])
-
-    def test_runner_marks_bulk_loaded_rows_as_previous(self):
-        store = MemoryCollectionStore()
-        store.load("gov24", GOV24_ITEMS[:3], datetime(2026, 12, 13, tzinfo=timezone.utc))
-        response = NoticeSearchRunner(store)(uuid4(), ConsultationRequest(question="청년 월세")).response
-        gov24 = response.sources[0]
-        self.assertEqual((gov24.search_status, gov24.freshness, gov24.dataset_version_id), ("ok", "previous", None))
-
-    def test_runner_answers_from_collected_rows(self):
-        store = MemoryCollectionStore()
-        run = store.start_run(None, None)
-        gov = store.start_source(run, "gov24")
-        store.publish_source(gov, [to_notice("gov24", item) for item in GOV24_ITEMS[:3]])
-        request_id = uuid4()
-        execution = NoticeSearchRunner(store)(request_id, ConsultationRequest(question="청년 월세 지원이 있나요?"))
-        response = execution.response
-        self.assertEqual(response.status, "partial")  # bizinfo was never collected
-        self.assertEqual([c.external_id for c in response.candidates], ["G1"])
-        self.assertEqual([s.search_status for s in response.sources], ["ok", "unavailable"])
-        self.assertEqual(execution.latest_source_runs, {"gov24": gov})
-        self.assertIn("기업마당", response.answer)

@@ -34,7 +34,16 @@ class Database:
     def ready(self) -> bool:
         try:
             with self.connection() as connection:
-                connection.execute("select id from public.consultations limit 0")
+                connection.execute("""
+                    select consultation.id, source.collected_at, notice.agency,
+                           notice.application_period, notice.documents, conditions.conditions, state.benefit_id
+                      from public.consultations as consultation
+                      cross join public.consultation_sources as source
+                      cross join public.notices as notice
+                      cross join public.user_benefit_conditions as conditions
+                      cross join public.user_benefit_states as state
+                     limit 0
+                """)
         except (DatabaseUnavailable, psycopg.Error):
             return False
         return True
