@@ -2449,6 +2449,45 @@ dialog::backdrop {
   margin: 4px 0 0;
   padding-left: 18px;
 }
+.doc-notes {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: #fff8e6;
+  font-size: 13px;
+  color: #6b5a2e;
+}
+.doc-notes summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #7a5b00;
+}
+.doc-notes ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.doc-tag {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #eef1f7;
+  color: #5d6f93;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.doc-legend {
+  margin: 2px 0 8px;
+  font-size: 13px;
+  color: #5d6f93;
+}
+.doc-legend .doc-tag {
+  margin: 0 2px;
+}
 .btn.ready {
   background: #12805c;
   box-shadow: 0 6px 16px rgba(18, 128, 92, 0.25);

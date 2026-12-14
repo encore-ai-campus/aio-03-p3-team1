@@ -104,8 +104,13 @@ export function PlanPage({
           <div className="timeline-list" id="planList">
             {items.length ? (
               items.map((item) => {
-                const count = item.docs.filter(
-                  (_, index) =>
+                // 상세 화면과 같이 '필수' 서류만 센다 ('해당되면' 서류 제외)
+                const requiredIndexes = item.docs
+                  .map((_, index) => index)
+                  .filter((index) => !item.docOptional?.[index])
+                const total = requiredIndexes.length
+                const count = requiredIndexes.filter(
+                  (index) =>
                     savedData.docs[item.id]?.[item.documentIds?.[index] ?? index],
                 ).length
                 const { verdict } = judge(item, profile)
@@ -149,14 +154,16 @@ export function PlanPage({
                         <i
                           style={{
                             width:
-                              (item.docs.length
-                                ? Math.round((count / item.docs.length) * 100)
+                              (total
+                                ? Math.round((count / total) * 100)
                                 : 0) + '%',
                           }}
                         />
                       </div>
                       <div className="progress-copy">
-                        서류 {count} / {item.docs.length}개 준비
+                        {total
+                          ? `필수 서류 ${count} / ${total}개 준비`
+                          : '서류는 공고 원문에서 확인'}
                       </div>
                     </div>
                   </article>

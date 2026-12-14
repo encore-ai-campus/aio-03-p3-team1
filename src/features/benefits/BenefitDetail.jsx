@@ -38,10 +38,36 @@ export default function BenefitDetail({
     key: docKey(index),
     title,
     group: item.documents?.find((document) => document.id === docKey(index))?.group ?? null,
+    optional: Boolean(item.docOptional?.[index]),
   }))
-  const noPaper = (item.documents ?? []).filter((document) => document.kind !== 'submit')
-  const ready = checklist.length > 0 && checkedCount === checklist.length
-  const percent = checklist.length ? Math.round((checkedCount / checklist.length) * 100) : 0
+  // 진행도는 모두가 내야 하는 '필수' 서류만 센다. '해당되면' 서류는 내 상황에 맞을 때만 준비.
+  const required = checklist.filter((document) => !document.optional)
+  const requiredChecked = required.filter((document) => checked[document.key]).length
+  const optionalCount = checklist.length - required.length
+  // 묶음 이름이 바뀔 때만 소제목을 보여 준다.
+  const renderDocuments = (list) =>
+    list.map((document, index) => (
+      <div key={document.key} className="doc-row">
+        {document.group && document.group !== list[index - 1]?.group && (
+          <p className="doc-group">{document.group}</p>
+        )}
+        <label className={checked[document.key] ? 'checked' : undefined}>
+          <input
+            type="checkbox"
+            checked={Boolean(checked[document.key])}
+            onChange={(event) => onDocument(document.key, event.target.checked)}
+          />
+          <span>{document.title}</span>
+        </label>
+      </div>
+    ))
+  const noPaper = (item.documents ?? []).filter(
+    (document) => document.kind === 'official' || document.kind === 'consent',
+  )
+  // 서류가 아니라 지켜야 할 내용(유의사항)은 체크하지 않고 읽어 보게 한다.
+  const notes = (item.documents ?? []).filter((document) => document.kind === 'note')
+  const ready = required.length > 0 && requiredChecked === required.length
+  const percent = required.length ? Math.round((requiredChecked / required.length) * 100) : 0
   const real = Boolean(item.source)
   const counts = rows.reduce(
     (sum, row) => ({ ...sum, [row.status]: (sum[row.status] ?? 0) + 1 }),
@@ -222,35 +248,31 @@ export default function BenefitDetail({
       <section className="detail-section">
         <div className="doc-head">
           <h3>준비할 서류</h3>
-          {checklist.length > 0 && (
+          {required.length > 0 && (
             <span className={ready ? 'doc-count done' : 'doc-count'}>
-              {checkedCount} / {checklist.length}개 준비
+              필수 {requiredChecked} / {required.length}개 준비
             </span>
           )}
         </div>
-        {checklist.length > 0 && (
+        {required.length > 0 && (
           <div className="doc-progress" aria-hidden="true">
             <span style={{ width: percent + '%' }} />
           </div>
         )}
-        <div className="doc-list">
-          {checklist.map((document, index) => (
-            <div key={document.key} className="doc-row">
-              {document.group && document.group !== checklist[index - 1]?.group && (
-                <p className="doc-group">{document.group}</p>
-              )}
-              <label className={checked[document.key] ? 'checked' : undefined}>
-                <input
-                  type="checkbox"
-                  data-doc={index}
-                  checked={Boolean(checked[document.key])}
-                  onChange={(event) => onDocument(document.key, event.target.checked)}
-                />
-                <span>{document.title}</span>
-              </label>
+        {required.length > 0 && (
+          <div className="doc-list">{renderDocuments(required)}</div>
+        )}
+        {optionalCount > 0 && (
+          <details className="doc-optional" open={!required.length}>
+            <summary>
+              <strong>해당되면 내는 서류 {optionalCount}개</strong>
+              <span>결제 방식 · 가구 상황 등 내 상황에 맞는 것만 준비하세요</span>
+            </summary>
+            <div className="doc-list">
+              {renderDocuments(checklist.filter((document) => document.optional))}
             </div>
-          ))}
-        </div>
+          </details>
+        )}
         {noPaper.length > 0 && (
           <div className="doc-nopaper">
             <strong>따로 안 내도 돼요</strong>
@@ -262,11 +284,23 @@ export default function BenefitDetail({
             </ul>
           </div>
         )}
+        {notes.length > 0 && (
+          <details className="doc-notes">
+            <summary>알아 두세요 · 유의사항 {notes.length}개</summary>
+            <ul>
+              {notes.map((note) => (
+                <li key={note.id}>{note.title}</li>
+              ))}
+            </ul>
+          </details>
+        )}
         <p className="progress-copy" style={{ marginTop: 10 }}>
           {ready
             ? '서류 준비가 끝났어요. 아래 버튼으로 바로 신청해 보세요.'
             : checklist.length
-              ? `서류를 챙길 때마다 체크해 두세요.${real ? ' 공고마다 추가 서류가 있을 수 있어요.' : ' · 예시 체크리스트'}`
+              ? required.length
+                ? `필수 서류를 다 챙기면 바로 신청할 수 있어요.${real ? ' 심사 중에 추가 서류를 요청받을 수 있어요.' : ' · 예시 체크리스트'}`
+                : '모두 해당되는 사람만 내는 서류예요. 내 상황에 맞는 것만 준비하세요.'
               : '이 공고는 서류 정보가 없어요. 공고 원문에서 확인해 주세요.'}
         </p>
       </section>
