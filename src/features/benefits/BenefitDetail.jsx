@@ -33,6 +33,15 @@ export default function BenefitDetail({
   // 실제 공고는 서류 id, 예시 공고는 순서 번호로 체크 상태를 저장한다.
   const docKey = (index) => item.documentIds?.[index] ?? index
   const checkedCount = item.docs.filter((_, index) => checked[docKey(index)]).length
+  // 직접 낼 서류는 체크리스트, 공무원이 확인하거나 동의만 하면 되는 서류는 따로 안내
+  const checklist = item.docs.map((title, index) => ({
+    key: docKey(index),
+    title,
+    group: item.documents?.find((document) => document.id === docKey(index))?.group ?? null,
+  }))
+  const noPaper = (item.documents ?? []).filter((document) => document.kind !== 'submit')
+  const ready = checklist.length > 0 && checkedCount === checklist.length
+  const percent = checklist.length ? Math.round((checkedCount / checklist.length) * 100) : 0
   const real = Boolean(item.source)
   const counts = rows.reduce(
     (sum, row) => ({ ...sum, [row.status]: (sum[row.status] ?? 0) + 1 }),
@@ -211,38 +220,80 @@ export default function BenefitDetail({
         )}
       </section>
       <section className="detail-section">
-        <h3>준비할 서류</h3>
+        <div className="doc-head">
+          <h3>준비할 서류</h3>
+          {checklist.length > 0 && (
+            <span className={ready ? 'doc-count done' : 'doc-count'}>
+              {checkedCount} / {checklist.length}개 준비
+            </span>
+          )}
+        </div>
+        {checklist.length > 0 && (
+          <div className="doc-progress" aria-hidden="true">
+            <span style={{ width: percent + '%' }} />
+          </div>
+        )}
         <div className="doc-list">
-          {item.docs.map((document, index) => (
-            <label key={document}>
-              <input
-                type="checkbox"
-                data-doc={index}
-                checked={Boolean(checked[docKey(index)])}
-                onChange={(event) =>
-                  onDocument(docKey(index), event.target.checked)
-                }
-              />
-              <span>{document}</span>
-            </label>
+          {checklist.map((document, index) => (
+            <div key={document.key} className="doc-row">
+              {document.group && document.group !== checklist[index - 1]?.group && (
+                <p className="doc-group">{document.group}</p>
+              )}
+              <label className={checked[document.key] ? 'checked' : undefined}>
+                <input
+                  type="checkbox"
+                  data-doc={index}
+                  checked={Boolean(checked[document.key])}
+                  onChange={(event) => onDocument(document.key, event.target.checked)}
+                />
+                <span>{document.title}</span>
+              </label>
+            </div>
           ))}
         </div>
+        {noPaper.length > 0 && (
+          <div className="doc-nopaper">
+            <strong>따로 안 내도 돼요</strong>
+            <span>신청할 때 담당 공무원이 확인해요 (본인 동의가 필요한 서류 포함)</span>
+            <ul>
+              {noPaper.map((document) => (
+                <li key={document.id}>{document.title}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <p className="progress-copy" style={{ marginTop: 10 }}>
-          {item.docs.length
-            ? `${checkedCount} / ${item.docs.length}개 준비${real ? '' : ' · 예시 체크리스트'}`
-            : '필요한 서류는 공고 원문에서 확인해 주세요.'}
+          {ready
+            ? '서류 준비가 끝났어요. 아래 버튼으로 바로 신청해 보세요.'
+            : checklist.length
+              ? `서류를 챙길 때마다 체크해 두세요.${real ? ' 공고마다 추가 서류가 있을 수 있어요.' : ' · 예시 체크리스트'}`
+              : '이 공고는 서류 정보가 없어요. 공고 원문에서 확인해 주세요.'}
         </p>
       </section>
       <div className="detail-actions">
-        {real && item.url && (
+        {real && (item.applyUrl || item.url) && (
           <a
-            className="btn"
+            className={ready ? 'btn ready' : 'btn'}
+            href={item.applyUrl || item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {item.applyUrl
+              ? ready
+                ? '준비 완료 · 바로 신청하기'
+                : '바로 신청하기'
+              : '원문 보고 신청하기'}
+            <Icon name="chevron" className="icon link-arrow" />
+          </a>
+        )}
+        {real && item.applyUrl && item.url && (
+          <a
+            className="btn outline"
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
           >
-            원문 보고 신청하기
-            <Icon name="chevron" className="icon link-arrow" />
+            공고 원문 보기
           </a>
         )}
         <button

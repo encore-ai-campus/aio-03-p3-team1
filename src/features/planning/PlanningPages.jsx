@@ -105,7 +105,8 @@ export function PlanPage({
             {items.length ? (
               items.map((item) => {
                 const count = item.docs.filter(
-                  (_, index) => savedData.docs[item.id]?.[index],
+                  (_, index) =>
+                    savedData.docs[item.id]?.[item.documentIds?.[index] ?? index],
                 ).length
                 const { verdict } = judge(item, profile)
                 return (
