@@ -297,6 +297,15 @@ function matchesCondition(field, value, expected, upperBound) {
 const serverStatus = { match: 'pass', not_match: 'fail', needs_review: 'need' }
 function judgeFromServer(item, profile) {
   const rows = item.serverChecks.map((check) => {
+    // 추천 혜택에서 백엔드가 확인한 신청 대상(개인·가구)
+    if (check.field === 'target') {
+      return {
+        label: '신청 대상',
+        condition: check.reason,
+        value: '개인·가구',
+        status: serverStatus[check.status] ?? 'need',
+      }
+    }
     const field = fieldMap[check.field]
     return {
       label: field ? fieldLabels[field] : '원문 세부 요건',

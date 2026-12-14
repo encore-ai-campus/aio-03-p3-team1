@@ -225,3 +225,17 @@ export const serverCategories = {
   personal: ['생활안정', '주거·자립', '보육·교육', '고용·창업', '보건·의료', '임신·출산', '보호·돌봄', '문화·환경', '행정·안전', '농림축산어업'],
   business: ['금융', '기술', '인력', '수출', '내수', '창업', '경영', '기타'],
 }
+
+// 추천 혜택: 로그인했으면 백엔드가 내 조건(지역·대상)으로 거르고
+// 지역 일치 → 조건 키워드 → 마감 임박 순으로 정렬해 준다. 마감된 공고는 빠진다.
+export async function fetchRecommendations({ kinds, pageSize = 100 }) {
+  const pages = await Promise.all(
+    kinds.map((kind) =>
+      call(`/api/v1/benefits?kind=${kind}&recommended=true&page_size=${pageSize}`),
+    ),
+  )
+  return {
+    items: pages.flatMap((page) => page.items).map(toBenefit),
+    total: pages.reduce((sum, page) => sum + page.total, 0),
+  }
+}

@@ -1,9 +1,13 @@
 import { benefits, dayCount, judge } from '../benefits/benefitsData.js'
+import RequestState from '../../shared/RequestState.jsx'
 import { completeness, profileChips } from './benefitProfile.js'
+import { useRecommendations } from './useRecommendations.js'
 import './myProfile.css'
 
-// 내 프로필로 고른 추천 혜택. 조건이 안 맞는 혜택은 빼고,
-// 조건이 맞는 것 → 확인이 필요한 것 순서로, 같은 그룹 안에서는 마감이 가까운 순서로 보여준다.
+// 내 프로필로 고른 추천 혜택.
+// - 백엔드 연결(live): 백엔드가 내 조건(지역·대상)으로 거르고 마감된 공고를 뺀 뒤
+//   지역 일치 → 조건 키워드 → 마감 임박 순으로 정렬해 준다. 화면은 그 순서를 그대로 쓴다.
+// - 데모: 예시 공고를 화면에서 판정해 조건이 안 맞는 것과 마감된 것을 빼고 마감 순으로 보여 준다.
 export default function RecommendPage({
   myProfile,
   judgeProfile,
@@ -11,15 +15,20 @@ export default function RecommendPage({
   onEdit,
   onExplore,
   onChat,
+  live = false,
+  refreshKey,
 }) {
   const kinds = myProfile.isBusiness ? ['personal', 'business'] : ['personal']
-  const judged = benefits
-    .filter((item) => kinds.includes(item.kind))
-    .map((item) => ({ item, verdict: judge(item, judgeProfile).verdict }))
-    .filter(({ verdict }) => verdict !== 'fail')
-    // 이미 마감된 공고는 추천하지 않는다
-    .filter(({ item }) => !item.due || dayCount(item.due) >= 0)
-    .sort((a, b) => dayCount(a.item.due) - dayCount(b.item.due))
+  const recommended = useRecommendations({ enabled: live, kinds, refreshKey })
+  const judged = live
+    ? recommended.items.map((item) => ({ item, verdict: judge(item, judgeProfile).verdict }))
+    : benefits
+        .filter((item) => kinds.includes(item.kind))
+        .map((item) => ({ item, verdict: judge(item, judgeProfile).verdict }))
+        .filter(({ verdict }) => verdict !== 'fail')
+        // 이미 마감된 공고는 추천하지 않는다
+        .filter(({ item }) => !item.due || dayCount(item.due) >= 0)
+        .sort((a, b) => dayCount(a.item.due) - dayCount(b.item.due))
   const isSoon = ({ item }) => item.due && dayCount(item.due) <= 7
   const urgent = judged.filter(isSoon)
   const ready = judged.filter((row) => row.verdict === 'pass' && !isSoon(row))
@@ -84,6 +93,12 @@ export default function RecommendPage({
           )}
         </div>
 
+        {live && recommended.loading && (
+          <RequestState status="loading" message="내 조건에 맞는 공고를 고르고 있어요." />
+        )}
+        {live && !recommended.loading && recommended.error && (
+          <RequestState status="error" message={recommended.error} />
+        )}
         {urgent.length > 0 && (
           <section className="rc-group">
             <h2>
@@ -120,7 +135,7 @@ export default function RecommendPage({
             )}
           </section>
         )}
-        {judged.length === 0 && (
+        {judged.length === 0 && !(live && (recommended.loading || recommended.error)) && (
           <div className="empty">
             <h3>지금 프로필 조건에 맞는 혜택이 없어요.</h3>
             <p>조건을 바꾸거나, AI 상담으로 상황을 자세히 알려주세요.</p>
@@ -130,11 +145,13 @@ export default function RecommendPage({
           </div>
         )}
         <p className="section-footnote">
-          조건이 안 맞는 혜택은 뺐어요. 전체 목록은{' '}
+          {live
+            ? '내 거주지와 신청 대상에 맞는 공고만 골랐고, 마감된 공고는 뺐어요. 세부 자격은 공고 원문에서 확인해 주세요. 전체 목록은 '
+            : '조건이 안 맞는 혜택은 뺐어요. 전체 목록은 '}
           <button type="button" className="text-link" onClick={onExplore}>
             혜택 탐색
           </button>
-          에서 볼 수 있어요. 모든 공고는 시연용 예시입니다.
+          에서 볼 수 있어요.{live ? '' : ' 모든 공고는 시연용 예시입니다.'}
         </p>
       </div>
     </div>

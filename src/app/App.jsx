@@ -453,6 +453,8 @@ export default function App() {
                 onEdit={() => navigate('profile')}
                 onExplore={() => navigate('explore')}
                 onChat={() => navigate('chat')}
+                live={notices.source === 'api'}
+                refreshKey={(auth.user?.id ?? 'guest') + ':' + notices.version}
               />
             }
           />
