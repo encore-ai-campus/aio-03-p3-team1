@@ -32,6 +32,7 @@ async function send(path, { body, token, method = 'GET', headers } = {}) {
     )
     error.status = response.status
     error.code = data?.error?.code
+    error.requestId = data?.request_id
     throw error
   }
   return data

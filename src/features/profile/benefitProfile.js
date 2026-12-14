@@ -258,6 +258,9 @@ export function fromJudgeProfile(previous, next, my) {
   if (changed('region')) {
     const { sido, sigungu } = splitRegion(next.region)
     if (sido) Object.assign(result, { sido, sigungu })
+    else if (my.sigungu !== next.region && /^[가-힣]+[시군구]$/.test(next.region)) {
+      Object.assign(result, { sido: '', sigungu: next.region })
+    }
   }
   if (changed('job')) {
     const jobCode = { seeking: 'JA0327', working: 'JA0326' }[next.job]

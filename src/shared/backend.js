@@ -115,7 +115,7 @@ const clean = (value) =>
 export function toBenefit(item) {
   const [, category, visual] = categoryMap.find(([pattern]) =>
     pattern.test(item.category ?? ''),
-  )
+  ) ?? categoryMap.at(-1)
   const summary = (item.summary ?? '').replace(/\s+/g, ' ').trim()
   return {
     id: item.benefit_id,
@@ -176,6 +176,14 @@ export const getConditions = () => call('/api/v1/me/conditions')
 export const saveConditions = (profile) =>
   call('/api/v1/me/conditions', { method: 'PATCH', body: toConditions(profile) })
 
+export function saveChatConditions(updates) {
+  const body = {}
+  for (const [group, fields] of Object.entries(updates)) {
+    if (fields) body[group] = Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null))
+  }
+  return call('/api/v1/me/conditions', { method: 'PATCH', body })
+}
+
 // 저장·일정·서류 체크 상태 → 화면 savedData 형식
 export async function getBenefitStates() {
   const { items } = await call('/api/v1/me/benefits')
@@ -198,16 +206,15 @@ export const patchBenefitState = (id, patch) =>
     body: patch,
   })
 
-export const extractConditions = (question, profile) =>
-  call('/api/v1/consultations/conditions/extract', {
+export const sendConsultationTurn = (message, previousTurnId, profile) =>
+  call('/api/v1/consultations/turns', {
     method: 'POST',
-    body: { question, confirmed_conditions: toConditions(profile) },
-  })
-
-export const consult = (question, profile) =>
-  call('/api/v1/consultations', {
-    method: 'POST',
-    body: { question, confirmed_conditions: toConditions(profile) },
+    body: {
+      message,
+      ...(previousTurnId
+        ? { previous_turn_id: previousTurnId }
+        : { confirmed_conditions: toConditions(profile) }),
+    },
   })
 
 // 상담 처리 기록 (에이전트 단계: PLAN → PERSONAL/BUSINESS → VERIFY → RESPONSE)

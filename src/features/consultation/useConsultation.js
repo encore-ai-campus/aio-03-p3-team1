@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { findBenefit, judge } from '../benefits/benefitsData.js'
 import { initialProfile } from '../profile/profileData.js'
 import {
@@ -8,16 +8,18 @@ import {
   getReviewMessage,
   getStartingProfile,
 } from './consultationDemo.js'
-import { fromConditions, toVerdict } from '../../shared/backend.js'
+import { toVerdict } from '../../shared/backend.js'
 
 export function useConsultation({
   profile,
   setProfile,
+  onConditionUpdates,
   navigate,
   setKind,
   onToast,
   // api가 있으면(백엔드 연결·로그인) LangGraph 상담 API를 쓰고, 없으면 예시 대본으로 동작
   api = null,
+  sessionKey = null,
 }) {
   const [intent, setIntent] = useState(null)
   const [messages, setMessages] = useState([])
@@ -26,8 +28,9 @@ export function useConsultation({
   const [reviewed, setReviewed] = useState(false)
   const [candidates, setCandidates] = useState([])
   const [input, setInput] = useState('')
-  const [question, setQuestion] = useState('')
-  const [trace, setTrace] = useState(null)
+  const previousTurn = useRef(null)
+  const sending = useRef(false)
+  const owner = useRef(sessionKey)
   const timer = useRef(null)
   const pending = useRef(0)
 
@@ -38,94 +41,76 @@ export function useConsultation({
     timer.current = null
   }
 
-  // ── 백엔드(LangGraph) 상담 ───────────────────────────────
-  // 1) 질문에서 조건 뽑기(conditions/extract) → 빠진 조건만 입력받기
-  async function startLive(text) {
-    cancelReview()
-    const ticket = ++pending.current
-    setQuestion(text)
-    setReviewed(false)
-    setCandidates([])
-    setTrace(null)
-    setInput('')
-    setPhase('extracting')
-    setMessages([{ role: 'user', text }])
-    navigate('chat')
-    try {
-      const result = await api.extract(text, profile)
-      if (ticket !== pending.current) return
-      const conditions = { ...profile, ...fromConditions(result.suggested_conditions) }
-      const nextIntent = result.scope === 'both' ? 'business' : 'personal'
-      setKind(nextIntent)
-      setProfile(conditions)
-      setDraft(conditions)
-      setIntent(nextIntent)
-      setMessages((current) => [
-        ...current,
-        { role: 'assistant', text: result.message },
-      ])
-      setPhase('editing')
-    } catch (error) {
-      if (ticket !== pending.current) return
-      setPhase(intent ? 'editing' : 'welcome')
-      setMessages((current) => [
-        ...current,
-        {
-          role: 'assistant',
-          text: '지금은 상담 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.',
-        },
-      ])
-      onToast(error.message || '상담 서버에 연결하지 못했어요.')
+  // 로그인 계정이 바뀌면 이전 대화와 아직 도착하지 않은 응답을 비운다.
+  useLayoutEffect(() => {
+    if (owner.current !== sessionKey) {
+      owner.current = sessionKey
+      reset(false)
     }
+  }, [sessionKey])
+
+  async function loadTrace(requestId) {
+    let traceUpdate
+    try {
+      const trace = await api.trace(requestId)
+      traceUpdate = { steps: trace.steps }
+    } catch {
+      traceUpdate = { traceError: true }
+    }
+    setMessages((history) => history.map((message) =>
+      message.trace?.requestId === requestId
+        ? { ...message, trace: { ...message.trace, ...traceUpdate } }
+        : message,
+    ))
   }
 
-  // 2) 확인한 조건으로 상담(POST /api/v1/consultations) → 답변과 후보 혜택
-  async function reviewLive(conditions) {
+  async function sendLive(text) {
+    if (sending.current) return
+    sending.current = true
     const ticket = ++pending.current
-    setReviewed(true)
-    setCandidates([])
-    setPhase('reviewing')
+    setInput('')
+    setPhase('sending')
+    setMessages((history) => [...history, { role: 'user', text }])
     try {
-      const result = await api.consult(question, conditions)
+      const turn = await api.sendTurn(text, previousTurn.current, profile)
       if (ticket !== pending.current) return
-      setCandidates(
-        result.candidates.map((candidate) => ({
-          id: candidate.benefit_id ?? candidate.source + ':' + candidate.external_id,
+      previousTurn.current = turn.turn_id
+      const message = { role: 'assistant', text: turn.message }
+      if (turn.kind === 'results') {
+        const result = turn.result
+        message.candidates = result.candidates.map((candidate) => ({
+          id: candidate.benefit_id,
           title: candidate.title,
           verdict: toVerdict(candidate.verdict),
-          due: candidate.application_deadline,
-        })),
-      )
-      setTrace({
-        requestId: result.request_id,
-        status: result.status,
-        answerMode: result.answer_mode,
-        sources: result.sources,
-        missing: result.missing_fields,
-        steps: null,
-      })
-      // 에이전트 처리 기록을 받아 단계별로 보여 준다 (실패해도 상담 결과는 그대로)
-      if (api.trace) {
-        api
-          .trace(result.request_id)
-          .then((detail) => {
-            if (ticket !== pending.current) return
-            setTrace((current) =>
-              current ? { ...current, steps: detail.steps ?? [] } : current,
-            )
-          })
-          .catch(() => {})
+          sourceUrl: candidate.source_url,
+          checks: candidate.checks,
+        }))
+        message.trace = {
+          requestId: result.request_id,
+          status: result.status,
+          answerMode: result.answer_mode,
+        }
+        setCandidates(message.candidates)
+        const kind = result.sources.some((source) => source.source === 'bizinfo')
+          ? 'business' : 'personal'
+        setKind(kind)
+        setIntent(kind)
       }
-      setMessages((current) => [
-        ...current,
-        { role: 'assistant', text: result.answer },
-      ])
-      setPhase('complete')
+      setMessages((history) => [...history, message])
+      if (message.trace) loadTrace(message.trace.requestId)
+      if (turn.condition_updates) await onConditionUpdates(turn.condition_updates)
     } catch (error) {
       if (ticket !== pending.current) return
-      setReviewed(false)
-      setPhase('editing')
-      onToast(error.message || '상담 결과를 받지 못했어요. 다시 시도해 주세요.')
+      const message = { role: 'assistant', text: error.message || '상담 요청에 실패했어요. 다시 보내주세요.' }
+      if (error.requestId) message.trace = { requestId: error.requestId, status: 'failed' }
+      setMessages((history) => [...history, message])
+      if (message.trace) loadTrace(message.trace.requestId)
+      setInput((current) => current || text)
+    } finally {
+      if (ticket === pending.current) {
+        sending.current = false
+        setPhase('ready')
+      }
     }
   }
 
@@ -133,7 +118,8 @@ export function useConsultation({
     const sample = consultationSamples[nextIntent]
     if (!sample) return
     if (api) {
-      startLive(customText || sample.question)
+      navigate('chat')
+      sendLive(customText || sample.question)
       return
     }
 
@@ -162,8 +148,8 @@ export function useConsultation({
   function reset(notify = true) {
     cancelReview()
     pending.current += 1
-    setQuestion('')
-    setTrace(null)
+    previousTurn.current = null
+    sending.current = false
     setIntent(null)
     setPhase('welcome')
     setReviewed(false)
@@ -180,10 +166,7 @@ export function useConsultation({
   }
 
   function review(conditions = profile) {
-    if (api) {
-      if (intent && phase !== 'reviewing') reviewLive(conditions)
-      return
-    }
+    if (api) return
     if (!intent || timer.current !== null) return
 
     setReviewed(true)
@@ -230,18 +213,16 @@ export function useConsultation({
     const text = input.trim()
     if (!text) return
 
-    setInput('')
-    if (phase === 'reviewing' || phase === 'extracting') {
+    if (api) {
+      sendLive(text)
+      return
+    }
+    if (phase === 'reviewing') {
       onToast('조건을 확인하고 있어요. 잠시 후 입력해 주세요.')
       return
     }
 
-    // 백엔드 연결 시: 입력한 문장을 새 질문으로 상담을 시작한다.
-    if (api) {
-      startLive(text)
-      return
-    }
-
+    setInput('')
     const nextIntent = detectConsultationIntent(text)
     if (nextIntent) {
       start(nextIntent, text)
@@ -268,7 +249,6 @@ export function useConsultation({
     phase,
     reviewed,
     candidates,
-    trace,
     live: Boolean(api),
     input,
     setInput,

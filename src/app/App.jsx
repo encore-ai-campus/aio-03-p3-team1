@@ -21,14 +21,14 @@ import {
 } from '../features/benefits/benefitsData.js'
 import { useBenefits } from '../features/benefits/useBenefits.js'
 import {
-  consult,
-  extractConditions,
+  sendConsultationTurn,
   getTrace,
   fromConditions,
   getBenefitStates,
   getConditions,
   patchBenefitState,
   saveConditions,
+  saveChatConditions,
 } from '../shared/backend.js'
 import { isDemoMode } from '../shared/config.js'
 import ChatPage from '../features/consultation/ChatPage.jsx'
@@ -93,6 +93,13 @@ export default function App() {
     ...initialProfile,
     ...toJudgeProfile(myProfile),
   }))
+  const previousMyProfile = useRef(myProfile)
+  useEffect(() => {
+    if (previousMyProfile.current !== myProfile) {
+      writeMyProfile(browserStorage(), myProfile)
+      previousMyProfile.current = myProfile
+    }
+  }, [myProfile])
   const [savedData, setSavedData] = useState(() =>
     readSavedData(browserStorage(), isDemoMode ? Object.keys(byId) : null),
   )
@@ -203,23 +210,33 @@ export default function App() {
     const nextMy = fromJudgeProfile(profile, nextProfile, myProfile)
     if (JSON.stringify(nextMy) === JSON.stringify(myProfile)) return
     setMyProfile(nextMy)
-    writeMyProfile(browserStorage(), nextMy)
     syncConditions(nextProfile)
+  }
+
+  function applyChatConditions(updates) {
+    const changes = fromConditions(updates)
+    setProfile((current) => ({ ...current, ...changes }))
+    setMyProfile((current) => fromJudgeProfile({}, changes, current))
+    return saveChatConditions(updates)
+      .then(() => notices.reload())
+      .catch(() => showToast('상담에서 확인한 조건을 서버에 저장하지 못했어요.'))
   }
 
   const chat = useConsultation({
     profile,
     setProfile: setProfileFromChat,
+    onConditionUpdates: applyChatConditions,
     navigate,
     setKind,
     onToast: showToast,
-    api: online ? { extract: extractConditions, consult, trace: getTrace } : null,
+    sessionKey: online ? auth.user.id : null,
+    api: online ? { sendTurn: sendConsultationTurn, trace: getTrace } : null,
   })
 
   // 상담 결과 혜택 중 목록에 없는 것은 상세를 불러와 카드로 보여 준다.
   useEffect(() => {
     chat.candidates
-      .filter((candidate) => candidate.id.includes('.') && !findBenefit(candidate.id))
+      .filter((candidate) => candidate.id?.includes('.') && !findBenefit(candidate.id))
       .forEach((candidate) => ensureBenefit(candidate.id).catch(() => {}))
   }, [chat.candidates, ensureBenefit])
 
@@ -305,15 +322,16 @@ export default function App() {
     setProfile(nextProfile)
     syncConditions(nextProfile)
     setProfileKind(null)
-    if (chat.reviewed) chat.review(nextProfile)
-    else if (chat.intent) chat.edit(nextProfile)
+    if (!chat.live) {
+      if (chat.reviewed) chat.review(nextProfile)
+      else if (chat.intent) chat.edit(nextProfile)
+    }
     showToast('입력한 조건을 반영했어요.')
   }
 
   // 내 프로필 저장: 이 브라우저에 보관하고, 탐색·상담에서 쓰는 조건에도 반영한다.
   function saveMyProfile(next) {
     setMyProfile(next)
-    writeMyProfile(browserStorage(), next)
     const nextProfile = { ...profile, ...toJudgeProfile(next) }
     setProfile(nextProfile)
     syncConditions(nextProfile)
