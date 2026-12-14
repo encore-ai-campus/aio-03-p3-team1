@@ -36,6 +36,9 @@ def parse_benefit_id(benefit_id: str) -> tuple[Source, str] | None:
 class BenefitDocument(BaseModel):
     id: str
     title: str
+    # submit: 직접 제출 · official: 공무원이 확인 · consent: 본인 동의 후 확인
+    kind: Literal["submit", "official", "consent"] = "submit"
+    group: str | None = None
 
 
 class BenefitItem(BaseModel):
@@ -53,6 +56,7 @@ class BenefitItem(BaseModel):
     region: str | None = None
     application_period: str | None = None
     apply_method: str | None = None
+    apply_url: str | None = None
     deadline_type: str | None = None
     application_deadline: date | None = None
     source_updated_at: UtcDatetime | None = None
