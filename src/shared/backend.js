@@ -197,3 +197,7 @@ export const consult = (question, profile) =>
     method: 'POST',
     body: { question, confirmed_conditions: toConditions(profile) },
   })
+
+// 상담 처리 기록 (에이전트 단계: PLAN → PERSONAL/BUSINESS → VERIFY → RESPONSE)
+export const getTrace = (requestId) =>
+  call(`/api/v1/consultations/${encodeURIComponent(requestId)}/trace`)

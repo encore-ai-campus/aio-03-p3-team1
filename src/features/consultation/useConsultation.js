@@ -102,7 +102,20 @@ export function useConsultation({
         answerMode: result.answer_mode,
         sources: result.sources,
         missing: result.missing_fields,
+        steps: null,
       })
+      // 에이전트 처리 기록을 받아 단계별로 보여 준다 (실패해도 상담 결과는 그대로)
+      if (api.trace) {
+        api
+          .trace(result.request_id)
+          .then((detail) => {
+            if (ticket !== pending.current) return
+            setTrace((current) =>
+              current ? { ...current, steps: detail.steps ?? [] } : current,
+            )
+          })
+          .catch(() => {})
+      }
       setMessages((current) => [
         ...current,
         { role: 'assistant', text: result.answer },

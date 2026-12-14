@@ -23,6 +23,7 @@ import { useBenefits } from '../features/benefits/useBenefits.js'
 import {
   consult,
   extractConditions,
+  getTrace,
   fromConditions,
   getBenefitStates,
   getConditions,
@@ -201,8 +202,15 @@ export default function App() {
     navigate,
     setKind,
     onToast: showToast,
-    api: online ? { extract: extractConditions, consult } : null,
+    api: online ? { extract: extractConditions, consult, trace: getTrace } : null,
   })
+
+  // 상담 결과 혜택 중 목록에 없는 것은 상세를 불러와 카드로 보여 준다.
+  useEffect(() => {
+    chat.candidates
+      .filter((candidate) => candidate.id.includes('.') && !findBenefit(candidate.id))
+      .forEach((candidate) => ensureBenefit(candidate.id).catch(() => {}))
+  }, [chat.candidates, ensureBenefit])
 
   function onCategory(category) {
     setKind('personal')
@@ -490,6 +498,7 @@ export default function App() {
                 onProfile={openProfile}
                 onDetail={setDetailId}
                 navigate={navigate}
+                renderCard={renderCard}
               />
             }
           />
