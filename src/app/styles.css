@@ -4499,6 +4499,13 @@ dialog::backdrop {
   font-size: 13px;
   font-weight: 700;
 }
+a.verdict-fix {
+  display: inline-block;
+  text-decoration: none;
+}
+.condition-table a.text-link {
+  color: var(--primary);
+}
 .detail-actions .link-arrow {
   width: 14px;
   height: 14px;
