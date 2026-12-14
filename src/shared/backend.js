@@ -144,6 +144,7 @@ export function toBenefit(item) {
       kind: document.kind ?? 'submit',
       group: document.group ?? null,
       optional: Boolean(document.optional),
+      url: document.url ?? null,
     })),
     docs: submitDocuments(item).map((document) => document.title),
     documentIds: submitDocuments(item).map((document) => document.id),
