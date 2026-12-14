@@ -5,16 +5,37 @@ from psycopg.types.json import Jsonb
 
 from app.core.database import Database
 from app.features.consultations.execution import ConsultationExecution, WorkflowUnavailable
-from app.features.consultations.schemas import ConsultationTrace
+from app.features.consultations.schemas import ConsultationTrace, TraceStep
 
 
 class ConsultationRepository(Protocol):
     def turn_context(self, turn_id: UUID, user_id: UUID) -> dict | None: ...
     def save_turn(self, turn_id: UUID, user_id: UUID, context: dict) -> None: ...
     def start(self, request_id: UUID, user_id: UUID) -> None: ...
+    def save_step(self, request_id: UUID, step: TraceStep) -> None: ...
     def finish(self, execution: ConsultationExecution) -> None: ...
     def fail(self, request_id: UUID, code: str, failure: WorkflowUnavailable | None = None) -> None: ...
     def trace(self, request_id: UUID, user_id: UUID) -> ConsultationTrace | None: ...
+
+
+# One row per node: a running row is replaced by the node's result, and a finished row is never
+# overwritten, so live writes and the final trace write can repeat without duplicating steps.
+UPSERT_STEP = """
+    insert into public.consultation_steps (
+        id, consultation_id, node, status, started_at, finished_at, error_code, summary
+    ) values (%s, %s, %s, %s, %s, %s, %s, %s)
+    on conflict (consultation_id, node) do update
+       set id = excluded.id, status = excluded.status, started_at = excluded.started_at,
+           finished_at = excluded.finished_at, error_code = excluded.error_code, summary = excluded.summary
+     where public.consultation_steps.status = 'running'
+"""
+
+
+def step_row(request_id: UUID, step: TraceStep) -> tuple:
+    return (
+        step.task_id, request_id, step.node, step.status, step.started_at,
+        step.finished_at, step.error_code, Jsonb(trace_summary(step.summary)),
+    )
 
 
 def trace_summary(summary: dict) -> dict:
@@ -68,6 +89,10 @@ class PostgresConsultationRepository:
                 (request_id, user_id),
             )
 
+    def save_step(self, request_id: UUID, step: TraceStep) -> None:
+        with self._database.connection() as conn:
+            conn.execute(UPSERT_STEP, step_row(request_id, step))
+
     def fail(self, request_id: UUID, code: str, failure: WorkflowUnavailable | None = None) -> None:
         with self._database.connection() as conn, conn.cursor() as cursor:
             updated = cursor.execute(
@@ -81,6 +106,16 @@ class PostgresConsultationRepository:
             ).fetchone()
             if updated and failure is not None:
                 self._write_trace(cursor, request_id, failure.sources, failure.steps, {})
+            if updated:
+                # A step that never reported its end stopped with the consultation.
+                cursor.execute(
+                    """
+                    update public.consultation_steps
+                       set status = 'failed', finished_at = greatest(now(), started_at), error_code = %s
+                     where consultation_id = %s and status = 'running'
+                    """,
+                    (code, request_id),
+                )
 
     def finish(self, execution: ConsultationExecution) -> None:
         result = execution.response
@@ -120,20 +155,7 @@ class PostgresConsultationRepository:
                 for source in sources
             ],
         )
-        cursor.executemany(
-            """
-            insert into public.consultation_steps (
-                id, consultation_id, node, status, started_at, finished_at, error_code, summary
-            ) values (%s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            [
-                (
-                    step.task_id, request_id, step.node, step.status, step.started_at,
-                    step.finished_at, step.error_code, Jsonb(trace_summary(step.summary)),
-                )
-                for step in steps
-            ],
-        )
+        cursor.executemany(UPSERT_STEP, [step_row(request_id, step) for step in steps])
 
     def trace(self, request_id: UUID, user_id: UUID) -> ConsultationTrace | None:
         with self._database.connection() as conn:

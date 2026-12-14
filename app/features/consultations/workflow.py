@@ -8,7 +8,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.features.consultations.agents import SearchPlanner, SourceSearchAgent
 from app.features.consultations.conditions import Scope, consultation_scope, missing_fields, search_topic
-from app.features.consultations.execution import ConsultationExecution, WorkflowUnavailable
+from app.features.consultations.execution import ConsultationExecution, StepSink, WorkflowUnavailable
 from app.features.consultations.schemas import (
     AnswerMode,
     Candidate,
@@ -43,6 +43,7 @@ class WorkflowState(TypedDict, total=False):
     database_read_count: int
     missing_fields: list[str]
     response: ConsultationResponse
+    step_sink: StepSink | None
 
 
 def now() -> datetime:
@@ -84,6 +85,42 @@ def template_answer(candidates: list[Candidate], current_sources: list[SourceRes
     return "\n".join(lines)
 
 
+def report(sink: StepSink, item: TraceStep) -> None:
+    try:
+        sink(item)
+    except Exception as error:
+        # The final trace is written again when the consultation ends, so a lost live write is not fatal.
+        logger.warning("Could not record consultation step %s (%s)", item.node, type(error).__name__)
+
+
+def tracked(node: Node, run: Callable[[WorkflowState], WorkflowState]) -> Callable[[WorkflowState], WorkflowState]:
+    """Report a node as running when it starts and with its result (or failure) when it ends."""
+
+    def wrapper(state: WorkflowState) -> WorkflowState:
+        sink = state.get("step_sink")
+        if sink is None:
+            return run(state)
+        started = now()
+        report(sink, TraceStep(task_id=uuid4(), node=node, status="running", started_at=started))
+        try:
+            update = run(state)
+        except WorkflowUnavailable as failure:
+            if failure.steps:
+                report(sink, failure.steps[-1])
+            raise
+        except Exception:
+            report(sink, TraceStep(
+                task_id=uuid4(), node=node, status="failed", started_at=started, finished_at=now(),
+                error_code="INTERNAL_ERROR",
+            ))
+            raise
+        if update.get("steps"):
+            report(sink, update["steps"][-1])
+        return update
+
+    return wrapper
+
+
 class LangGraphConsultationRunner:
     def __init__(
         self, catalog: "PostgresBenefitCatalog", answer_generator: AnswerGenerator | None = None,
@@ -93,11 +130,11 @@ class LangGraphConsultationRunner:
         self._business_agent = SourceSearchAgent(catalog, "bizinfo", search_planner)
         self._answer_generator = answer_generator
         graph = StateGraph(WorkflowState)
-        graph.add_node("PLAN", self._plan)
-        graph.add_node("PERSONAL", self._personal)
-        graph.add_node("BUSINESS", self._business)
-        graph.add_node("VERIFY", self._verify)
-        graph.add_node("RESPONSE", self._respond)
+        graph.add_node("PLAN", tracked("PLAN", self._plan))
+        graph.add_node("PERSONAL", tracked("PERSONAL", self._personal))
+        graph.add_node("BUSINESS", tracked("BUSINESS", self._business))
+        graph.add_node("VERIFY", tracked("VERIFY", self._verify))
+        graph.add_node("RESPONSE", tracked("RESPONSE", self._respond))
         graph.add_edge(START, "PLAN")
         graph.add_conditional_edges("PLAN", lambda state: "BUSINESS" if state["scope"] == "business" else "PERSONAL",
                                     {"BUSINESS": "BUSINESS", "PERSONAL": "PERSONAL"})
@@ -107,8 +144,10 @@ class LangGraphConsultationRunner:
         graph.add_edge("RESPONSE", END)
         self._graph = graph.compile()
 
-    def __call__(self, request_id: UUID, request: ConsultationRequest) -> ConsultationExecution:
-        result = self._graph.invoke({"request_id": request_id, "request": request})
+    def __call__(
+        self, request_id: UUID, request: ConsultationRequest, *, on_step: StepSink | None = None,
+    ) -> ConsultationExecution:
+        result = self._graph.invoke({"request_id": request_id, "request": request, "step_sink": on_step})
         return ConsultationExecution(result["response"], tuple(result["steps"]), result["latest_source_runs"])
 
     def stream_steps(self, request_id: UUID, request: ConsultationRequest) -> Iterator[TraceStep]:

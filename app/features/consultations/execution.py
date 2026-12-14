@@ -12,7 +12,9 @@ class ConsultationExecution:
     latest_source_runs: dict[Literal["gov24", "bizinfo"], UUID] = field(default_factory=dict)
 
 
-ConsultationRunner = Callable[[UUID, ConsultationRequest], ConsultationExecution]
+ConsultationRunner = Callable[..., ConsultationExecution]
+# Receives each workflow step as soon as a node starts ("running") and when it ends.
+StepSink = Callable[[TraceStep], None]
 
 
 class WorkflowUnavailable(Exception):
