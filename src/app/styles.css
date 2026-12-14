@@ -1970,6 +1970,29 @@ ul {
   max-width: 90%;
   white-space: pre-line;
 }
+.chat-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -4px 0 16px 46px;
+}
+.chat-choice {
+  font-size: 14px;
+  border-radius: 999px;
+  border: 1px solid #c9d6f0;
+  background: #fff;
+  color: #3c5380;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+.chat-choice:hover {
+  background: #eef3fc;
+  border-color: #9fb6e4;
+}
+.chat-choice:last-child {
+  color: #6c7ea1;
+  border-style: dashed;
+}
 .bubble-markdown {
   white-space: normal;
 }

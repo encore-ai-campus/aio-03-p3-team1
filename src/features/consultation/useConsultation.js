@@ -76,6 +76,8 @@ export function useConsultation({
       if (ticket !== pending.current) return
       previousTurn.current = turn.turn_id
       const message = { role: 'assistant', text: turn.message }
+      // 추가 질문이면 빠른 답 버튼(지역, 현재 상태, '그냥 보여줘' 등)을 함께 보여 준다.
+      if (turn.choices?.length) message.choices = turn.choices
       if (turn.kind === 'results') {
         const result = turn.result
         message.candidates = result.candidates.map((candidate) => ({
@@ -242,6 +244,11 @@ export function useConsultation({
     }
   }
 
+  // 추가 질문의 선택 버튼을 누르면 그 답을 다음 메시지로 보낸다.
+  function choose(text) {
+    if (api) sendLive(text)
+  }
+
   return {
     intent,
     messages,
@@ -259,5 +266,6 @@ export function useConsultation({
     updateDraft,
     submit,
     send,
+    choose,
   }
 }
