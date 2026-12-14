@@ -36,8 +36,9 @@ class ConsultationService:
                 raise ValueError("Workflow returned a different request ID")
             self._repository.finish(execution)
             return result
-        except (WorkflowUnavailable, DatabaseUnavailable):
-            self._record_failure(request_id, "CONSULTATION_UNAVAILABLE")
+        except (WorkflowUnavailable, DatabaseUnavailable) as exc:
+            failure = exc if isinstance(exc, WorkflowUnavailable) else None
+            self._record_failure(request_id, "CONSULTATION_UNAVAILABLE", failure)
             raise self._unavailable(request_id) from None
         except Exception as exc:
             logger.error("Consultation %s failed (%s)", request_id, type(exc).__name__)
@@ -53,9 +54,9 @@ class ConsultationService:
             raise ApiError(404, "CONSULTATION_NOT_FOUND", "상담 기록을 찾을 수 없습니다.")
         return result
 
-    def _record_failure(self, request_id: UUID, code: str) -> None:
+    def _record_failure(self, request_id: UUID, code: str, failure: WorkflowUnavailable | None = None) -> None:
         try:
-            self._repository.fail(request_id, code)
+            self._repository.fail(request_id, code, failure)
         except Exception as exc:
             logger.error("Could not record consultation %s failure (%s)", request_id, type(exc).__name__)
 

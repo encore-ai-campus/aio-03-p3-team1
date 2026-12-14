@@ -17,6 +17,8 @@ from app.features.collection.service import CollectionService
 from app.features.benefits.repository import PostgresBenefitCatalog
 from app.features.benefits.routes import router as benefits_router
 from app.features.consultations.answer import openai_answer_generator, openai_search_planner
+from app.features.consultations.chat import ConsultationChat
+from app.features.consultations.intake import openai_condition_draft
 from app.features.consultations.execution import ConsultationRunner
 from app.features.consultations.repository import ConsultationRepository, PostgresConsultationRepository
 from app.features.consultations.routes import router as consultations_router
@@ -77,9 +79,11 @@ def create_app(
             app.state.benefits, openai_answer_generator(settings),
             search_planner=openai_search_planner(settings),
         )
-    app.state.consultations = ConsultationService(
-        PostgresConsultationRepository(database) if repository is None else repository,
-        runner,
+    consultation_repo = PostgresConsultationRepository(database) if repository is None else repository
+    app.state.consultations = ConsultationService(consultation_repo, runner)
+    app.state.consultation_chat = ConsultationChat(
+        consultation_repo, app.state.consultations,
+        lambda question, conditions: openai_condition_draft(settings, question, conditions),
     )
     app.add_middleware(
         CORSMiddleware,

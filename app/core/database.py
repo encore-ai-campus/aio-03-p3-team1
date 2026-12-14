@@ -39,6 +39,7 @@ class Database:
                            notice.application_period, notice.documents, conditions.conditions, state.benefit_id
                       from public.consultations as consultation
                       cross join public.consultation_sources as source
+                      cross join public.consultation_chat_turns as chat
                       cross join public.notices as notice
                       cross join public.user_benefit_conditions as conditions
                       cross join public.user_benefit_states as state

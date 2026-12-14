@@ -60,6 +60,7 @@ tests/                        # API 계약과 접근 권한 시험
 | `GET /api/v1/me/benefits` | 내 혜택 상태를 조회합니다. 선택 쿼리 `saved`, `planned`로 필터링할 수 있습니다. |
 | `PATCH /api/v1/me/benefits/{benefit_id}` | `saved`, `planned`, `document_checks` 중 보낸 값만 변경합니다. 예시 `{"planned":true,"document_checks":{"document-id":true}}`. |
 | `POST /api/v1/consultations/conditions/extract` | 로그인 후 `question`과 선택값 `confirmed_conditions`를 보내면 사용자가 확인할 조건 초안과 누락 항목을 반환합니다. |
+| `POST /api/v1/consultations/turns` | 로그인 후 채팅 한 턴을 처리합니다. 첫 요청은 `{"message":"우리 동네 구직 지원 찾아줘"}`, 다음 요청은 `{"message":"관악구요","previous_turn_id":"직전 응답의 turn_id"}`입니다. |
 | `POST /api/v1/consultations` | `question`과 사용자가 확인한 `confirmed_conditions`로 LangGraph를 실행합니다. 공고 후보, 판단 근거, 답변과 출처 상태를 반환하고 실행 기록을 저장합니다. |
 | `GET /api/v1/consultations/{request_id}/trace` | 로그인한 사용자가 소유한 요청의 기록을 조회합니다. |
 | `GET /api/v1/admin/overview`, `GET /api/v1/admin/runs`, `GET /api/v1/admin/runs/{run_id}`, `GET /api/v1/admin/system` | 허용된 관리자가 실행 건수, 수집·상담 이력, 서버 및 기록된 출처 상태를 읽습니다. |
@@ -69,9 +70,13 @@ tests/                        # API 계약과 접근 권한 시험
 
 ### 상담 에이전트 협업
 
+채팅에서는 매 메시지마다 `/turns`를 호출합니다. 첫 메시지에 저장된 프로필을 적용하려면 `confirmed_conditions`를 함께 보냅니다. 화면에는 응답의 `message`를 추가하고, `kind=results`일 때만 `result.candidates` 순서대로 카드를 붙입니다. `clarification`은 보충 질문, `follow_up`은 앞서 보여준 공고에 대한 답변입니다. 각 응답의 `turn_id`를 다음 메시지에 전달하고, 새 상담은 이전 ID를 생략합니다. 검색 실행 기록은 `result.request_id`로 조회합니다.
+
+대화 그래프는 지역 맞춤 검색에 필요한 지역이 없으면 지역만 묻습니다. 일반 검색은 바로 실행하며 소득·주거 상태는 선택 사항입니다. “첫 번째 공고 마감일은?”, “그중 소득을 보는 건?” 같은 질문에는 마지막 검색 시점의 후보와 원문 링크를 사용합니다. 후보가 여러 개인데 대상을 특정할 수 없으면 번호나 제목을 묻습니다. 서버는 사용자별로 검색 조건과 표시한 후보 순서를 `consultation_chat_turns`에 저장합니다.
+
 | 역할 | 받는 정보와 맡은 일 |
 | --- | --- |
-| 슈퍼바이저 `PLAN` | 질문과 확인된 조건으로 정부24 개인 혜택 담당을 배정합니다. 사업자 조건이나 사업 관련 질문이면 기업마당 담당도 배정합니다. |
+| 슈퍼바이저 `PLAN` | 상담 범위에 따라 정부24 개인 혜택 담당, 기업마당 사업자 지원 담당 또는 두 담당 모두에게 검색을 배정합니다. |
 | 개인 혜택 에이전트 `PERSONAL` | 주제와 개인 조건만 받아 독립 서브그래프에서 검색어를 정하고 정부24 공고 조회 도구를 실행합니다. |
 | 사업자 지원 에이전트 `BUSINESS` | 주제와 사업장 조건만 받아 독립 서브그래프에서 검색어를 정하고 기업마당 공고 조회 도구를 실행합니다. |
 | 결과 검증·답변 `VERIFY → RESPONSE` | 담당자가 돌려준 공고, 출처 상태, 조건 대조 결과를 모아 답변과 실행 기록을 만듭니다. |

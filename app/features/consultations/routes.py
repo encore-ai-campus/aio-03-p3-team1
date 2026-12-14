@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, Request, Response
 from app.core.errors import ErrorEnvelope
 from app.features.auth.supabase import current_user
 from app.features.consultations.intake import openai_condition_draft
-from app.features.consultations.schemas import ConditionDraft, ConsultationRequest, ConsultationResponse, ConsultationTrace
+from app.features.consultations.schemas import (
+    ChatTurnRequest, ChatTurnResponse, ConditionDraft, ConsultationRequest, ConsultationResponse, ConsultationTrace,
+)
 
 
 router = APIRouter(
@@ -19,6 +21,15 @@ router = APIRouter(
         503: {"model": ErrorEnvelope},
     },
 )
+
+
+@router.post("/turns", response_model=ChatTurnResponse, status_code=201)
+def chat_turn(
+    payload: ChatTurnRequest, request: Request, response: Response,
+    user_id: Annotated[UUID, Depends(current_user)],
+):
+    response.headers["Cache-Control"] = "no-store"
+    return request.app.state.consultation_chat.send(user_id, payload)
 
 
 @router.post("", response_model=ConsultationResponse, status_code=201)

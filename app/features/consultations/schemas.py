@@ -13,6 +13,7 @@ from pydantic import (
 )
 
 Source = Literal["gov24", "bizinfo"]
+ConsultationScope = Literal["personal", "business", "both"]
 SearchStatus = Literal["ok", "empty", "unavailable"]
 Freshness = Literal["latest_verified", "previous", "unavailable"]
 Verdict = Literal["match", "not_match", "needs_review"]
@@ -62,10 +63,11 @@ class ConsultationRequest(RequestModel):
     question: Annotated[StrictStr, Field(min_length=1)]
     confirmed_conditions: ConfirmedConditions | None = None
     search_topic: SearchTopic | None = None
+    scope: ConsultationScope | None = None
 
 
 class ConditionDraft(BaseModel):
-    scope: Literal["personal", "both"]
+    scope: ConsultationScope
     suggested_conditions: ConfirmedConditions
     missing_fields: list[str]
     message: str
@@ -97,6 +99,10 @@ class Candidate(BaseModel):
     verdict: Verdict
     checks: list[ConditionCheck]
     benefit_id: str | None = None
+    application_period: str | None = None
+    apply_method: str | None = None
+    target: str | None = None
+    summary: str | None = None
 
 
 class ConsultationResponse(BaseModel):
@@ -107,6 +113,20 @@ class ConsultationResponse(BaseModel):
     sources: list[SourceResult]
     candidates: list[Candidate]
     missing_fields: list[str]
+
+
+class ChatTurnRequest(RequestModel):
+    message: Annotated[StrictStr, Field(min_length=1, max_length=4000)]
+    previous_turn_id: UUID | None = None
+    confirmed_conditions: ConfirmedConditions | None = None
+
+
+class ChatTurnResponse(BaseModel):
+    turn_id: UUID
+    kind: Literal["clarification", "results", "follow_up"]
+    message: str
+    result: ConsultationResponse | None = None
+    condition_updates: ConfirmedConditions | None = None
 
 
 class TraceStep(BaseModel):

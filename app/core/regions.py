@@ -25,14 +25,23 @@ MUNICIPALITY_NAMES = {
     alias: name for name, aliases in MUNICIPALITY_ALIASES.items() for alias in (name, *aliases)
 }
 LOCALITY = re.compile(r"[가-힣]+[시군구읍면동]")
+MUNICIPALITY_PATTERN = "|".join(re.escape(name) for name in sorted(MUNICIPALITY_NAMES, key=len, reverse=True))
+COMPACT_LOCALITY = re.compile(rf"({MUNICIPALITY_PATTERN})([가-힣]+[시군구읍면동])")
 
 NATIONWIDE = {"전국", "전국 단위", "전국 전체", "전국 (지역 제한 없음)"}
 AREA_WIDE = {"전역", "전체", "전지역"}
 SHARED_LOCALITY_NAMES = {"동구", "서구", "남구", "북구", "중구", "강서구", "고성군"}
 
 
+def spaced_location(value: str) -> str:
+    first, *rest = value.split() or [""]
+    if first not in MUNICIPALITY_NAMES and (match := COMPACT_LOCALITY.fullmatch(first)):
+        return " ".join([*match.groups(), *rest])
+    return " ".join([first, *rest])
+
+
 def normalized_location(value: str) -> tuple[str, ...] | None:
-    parts = value.split()
+    parts = spaced_location(value).split()
     if not parts:
         return None
     municipality, *localities = parts

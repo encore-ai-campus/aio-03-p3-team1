@@ -9,8 +9,10 @@ from app.features.benefits.queries import (
     IMPORTED_SNAPSHOTS,
     IMPORTED_TABLE_EXISTS,
     NOTICE_FILTERS,
+    NOTICE_TEXT,
     READ_ONLY,
     SORT_SQL,
+    consultation_search_terms,
     SOURCE_SNAPSHOTS,
 )
 from app.features.benefits.schemas import (
@@ -108,7 +110,10 @@ class PostgresBenefitCatalog:
             if queries and not imported_only_excluded:
                 category = (category or "").strip() or None
                 query = (query or "").strip() or None
-                params.extend((category, category, query, query))
+                terms = None
+                if query is not None:
+                    terms = consultation_search_terms(query) if restrict_region else [query]
+                params.extend((category, category, terms, terms))
                 union = " union all ".join(f"({query_sql})" for query_sql in queries)
                 notices = f"from ({union}) as selected {NOTICE_FILTERS}"
                 location = condition_location(source, conditions) if restrict_region and source else None
@@ -151,6 +156,9 @@ class PostgresBenefitCatalog:
                         f" {SORT_SQL['deadline']}"
                     )
                     sort_params = (plan.local_regions, plan.province_regions, plan.keywords)
+                elif terms and len(terms) > 1:
+                    order_by = f"selected.is_closed, (strpos({NOTICE_TEXT}, lower(%s)) > 0) desc, {order_by}"
+                    sort_params = (query, *sort_params)
                 select = f"select selected.* {notices} order by {order_by}"
                 counts = {
                     row["source"]: row["count"] for row in connection.execute(

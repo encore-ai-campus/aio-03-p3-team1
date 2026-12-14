@@ -35,10 +35,12 @@ class MemoryRepository:
             "sources": [],
         }
 
-    def fail(self, request_id, code):
+    def fail(self, request_id, code, failure=None):
         self.requests[request_id].update(
             status="failed", finished_at=NOW, error_code=code
         )
+        if failure is not None:
+            self.requests[request_id].update(steps=failure.steps, sources=failure.sources)
 
     def finish(self, execution):
         result = execution.response
@@ -220,3 +222,26 @@ class ApiTests(TestCase):
         denied = client.get(url, headers={"Authorization": "Bearer other"})
         self.assertEqual(denied.status_code, 404)
         self.assertEqual(denied.json()["error"]["code"], "CONSULTATION_NOT_FOUND")
+
+    def test_exhausted_lookup_keeps_failed_steps_for_the_owner(self):
+        from app.core.database import DatabaseUnavailable
+        from app.features.consultations.workflow import LangGraphConsultationRunner
+
+        class DownCatalog:
+            def search(self, **kwargs):
+                raise DatabaseUnavailable
+
+        client = self.client(runner=LangGraphConsultationRunner(DownCatalog()))
+        response = client.post("/api/v1/consultations", headers=AUTH, json={"question": "서울 서초구살고 27살이야"})
+        self.assertEqual(response.status_code, 503)
+        path = f'/api/v1/consultations/{response.json()["request_id"]}/trace'
+        trace = client.get(path, headers=AUTH).json()
+        self.assertEqual(trace["status"], "failed")
+        self.assertEqual(trace["sources"][0]["search_status"], "unavailable")
+        self.assertEqual([step["node"] for step in trace["steps"]], ["PLAN", "PERSONAL", "VERIFY"])
+        lookup = trace["steps"][1]
+        self.assertEqual(lookup["summary"]["attempt_count"], 2)
+        self.assertEqual(lookup["summary"]["retry_error_code"], "DATABASE_UNAVAILABLE")
+        self.assertFalse(lookup["summary"]["recovered"])
+        self.assertEqual(trace["steps"][2]["status"], "failed")
+        self.assertEqual(client.get(path, headers={"Authorization": "Bearer other"}).status_code, 404)

@@ -1,4 +1,15 @@
+import re
+
+
 READ_ONLY = "set transaction isolation level repeatable read read only"
+
+GENERIC_SEARCH_WORDS = {"지원", "지원금", "지원사업", "혜택", "공고", "신청", "사업", "정책", "정보"}
+
+
+def consultation_search_terms(query: str) -> list[str]:
+    words = re.findall(r"[0-9A-Za-z가-힣]{2,}", query)
+    meaningful = [word for word in words if word not in GENERIC_SEARCH_WORDS]
+    return list(dict.fromkeys([query, *meaningful]))
 
 
 def _official_url(source_column: str, url_column: str) -> str:
@@ -56,10 +67,14 @@ IMPORTED_NOTICES = f"""
      order by imported.source, imported.source_id, imported.data_as_of desc, imported.updated_at desc nulls last
 """
 
-NOTICE_FILTERS = """
+NOTICE_TEXT = """lower(concat_ws(' ', selected.title, selected.category, selected.summary,
+                                selected.target, selected.region, selected.agency))"""
+NOTICE_FILTERS = f"""
     where (%s::text is null or selected.category = %s)
-      and (%s::text is null or strpos(lower(concat_ws(' ', selected.title, selected.category,
-                  selected.summary, selected.target, selected.region, selected.agency)), lower(%s)) > 0)
+      and (%s::text[] is null or exists (
+          select 1 from unnest(%s::text[]) as keyword(term)
+           where strpos({NOTICE_TEXT}, lower(keyword.term)) > 0
+      ))
 """
 
 SORT_SQL = {

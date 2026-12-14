@@ -10,7 +10,9 @@ from app.core.database import DatabaseUnavailable
 from app.features.consultations.answer import SearchTerm, openai_search_planner
 from app.features.consultations.conditions import prepare_conditions, search_topic
 from app.features.consultations.repository import trace_summary
-from app.features.consultations.schemas import ConfirmedConditions, ConsultationRequest, PersonalConditions, SourceResult
+from app.features.consultations.schemas import (
+    BusinessConditions, ConfirmedConditions, ConsultationRequest, PersonalConditions, SourceResult,
+)
 from app.features.consultations.workflow import LangGraphConsultationRunner
 from tests.trace_consultation import main as trace_main
 
@@ -98,7 +100,7 @@ class ConsultationWorkflowTests(TestCase):
         with patch("app.features.consultations.intake.OpenAI") as client:
             endpoint = client.return_value.__enter__.return_value.responses.parse
             endpoint.return_value = SimpleNamespace(
-                status="completed", output_parsed=SimpleNamespace(conditions=proposed, search_topic=None),
+                status="completed", output_parsed=SimpleNamespace(conditions=proposed, search_topic=None, scope="personal"),
             )
             draft = openai_condition_draft(settings, question, saved)
 
@@ -122,6 +124,34 @@ class ConsultationWorkflowTests(TestCase):
         self.assertEqual(draft.search_topic, "구직")
         self.assertEqual(draft.suggested_conditions.personal.residence, "서울 서초구")
 
+    def test_saved_business_conditions_do_not_change_a_personal_consultation(self):
+        from app.features.consultations.intake import openai_condition_draft
+
+        question = "29살 관악구 구직자예요. 받을 수 있는 혜택이 있나요?"
+        saved = ConfirmedConditions(business=BusinessConditions(location="서울", industry="food", operating_years=3))
+        rule_draft = prepare_conditions(question, saved)
+        self.assertEqual(rule_draft.scope, "personal")
+        self.assertEqual(rule_draft.suggested_conditions.personal.residence, "관악구")
+
+        settings = Settings(_env_file=None, openai_api_key="test-key", openai_model="test-model")
+        with patch("app.features.consultations.intake.OpenAI") as client:
+            endpoint = client.return_value.__enter__.return_value.responses.parse
+            endpoint.return_value = SimpleNamespace(status="completed", output_parsed=SimpleNamespace(
+                conditions=ConfirmedConditions(personal=rule_draft.suggested_conditions.personal),
+                search_topic="구직", scope="personal",
+            ))
+            draft = openai_condition_draft(settings, question, saved)
+        self.assertEqual(draft.scope, "personal")
+        self.assertEqual(draft.suggested_conditions.business, saved.business)
+        self.assertTrue(all(field.startswith("personal.") for field in draft.missing_fields))
+
+        catalog = Catalog()
+        LangGraphConsultationRunner(catalog)(UUID(int=1), ConsultationRequest(
+            question=question, confirmed_conditions=draft.suggested_conditions, search_topic=draft.search_topic,
+        ))
+        self.assertEqual([call[0] for call in catalog.calls], ["gov24"])
+        self.assertEqual(prepare_conditions("가게 지원을 찾아주세요.", saved).scope, "both")
+
     def test_confirmed_request_uses_the_supplied_topic_including_null(self):
         def unexpected_planner(*_args):
             self.fail("A confirmed search topic should not invoke the per-source model planner")
@@ -137,6 +167,17 @@ class ConsultationWorkflowTests(TestCase):
                 runner(UUID(int=1), request)
                 self.assertEqual(catalog.calls, [("gov24", topic, conditions)])
 
+    def test_worker_and_cafe_owner_are_routed_by_the_current_request(self):
+        employee = "중소기업에 재직 중이에요. 직업훈련 지원이 있나요?"
+        owner = "카페를 3년째 운영해요. 장비 교체 지원금 있나요?"
+        self.assertEqual(prepare_conditions(employee).scope, "personal")
+        self.assertEqual(prepare_conditions(owner).scope, "both")
+        catalog = Catalog()
+        LangGraphConsultationRunner(catalog)(UUID(int=1), ConsultationRequest(
+            question="장비 교체 지원금 있나요?", scope="both", search_topic="장비",
+        ))
+        self.assertEqual([call[0] for call in catalog.calls], ["gov24", "bizinfo"])
+
     def test_profile_only_questions_do_not_add_age_or_residence_words_to_search(self):
         question = "서울 서초구살고 27살이야"
         draft = prepare_conditions(question)
@@ -145,6 +186,23 @@ class ConsultationWorkflowTests(TestCase):
         self.assertIsNone(search_topic(question))
         self.assertIsNone(search_topic("저는 서울 서초구에 살아요. 27세입니다."))
         self.assertEqual(search_topic("서울 서초구살고 27살이야. 구직 지원이 있나요?"), "구직")
+
+    def test_unspaced_location_is_found_by_rules_and_model_grounding(self):
+        from app.features.consultations.intake import merge_conditions
+
+        question = "난 서울서초구살고 2000년생이야 혜택알려줘"
+        draft = prepare_conditions(question)
+        self.assertEqual(draft.suggested_conditions.personal.residence, "서울 서초구")
+        self.assertIsNone(draft.suggested_conditions.personal.age_years)
+        self.assertIsNone(draft.search_topic)
+
+        for place in ("서울서초구", "서울특별시 서초구"):
+            with self.subTest(place=place):
+                suggested = merge_conditions(
+                    question, None, ConfirmedConditions(personal=PersonalConditions(residence=place)),
+                )
+                self.assertEqual(suggested.personal.residence.split()[-1], "서초구")
+                self.assertIn(" ", suggested.personal.residence)
 
     def test_stream_emits_each_step_before_the_next_lookup(self):
         catalog = Catalog()

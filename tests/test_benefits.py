@@ -94,6 +94,13 @@ def snapshot(source, *, published=False, failed=False):
 
 
 class BenefitsTests(TestCase):
+    def test_consultation_uses_meaningful_terms_alongside_the_original_phrase(self):
+        from app.features.benefits.queries import consultation_search_terms
+
+        self.assertEqual(consultation_search_terms("청년 혜택"), ["청년 혜택", "청년"])
+        self.assertEqual(consultation_search_terms("장비 교체 지원금"), ["장비 교체 지원금", "장비", "교체"])
+        self.assertEqual(consultation_search_terms("구직"), ["구직"])
+
     def test_known_failure_takes_precedence_over_missing_values(self):
         conditions = ConfirmedConditions(personal=PersonalConditions(age_years=30))
         verdict, checks = assess_conditions(
@@ -164,6 +171,8 @@ class BenefitsTests(TestCase):
         ]
         catalog = PostgresBenefitCatalog(StubDatabase([snapshot("gov24")], [], imported))
         cases = {
+            "서울서초구": {"서울특별시 서초구", "서울특별시", "전국"},
+            "경기도수원시": {"경기도 수원시", "경기도", "전국"},
             "서초구": {"서울특별시 서초구", "서울특별시", "전국"},
             "경기 수원시": {"경기도 수원시", "경기도", "전국"},
             "부산광역시 중구": {"부산 중구", "전국"},

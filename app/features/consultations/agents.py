@@ -113,6 +113,8 @@ class SourceSearchAgent:
             Candidate(
                 benefit_id=item.benefit_id, source=item.source, external_id=item.external_id,
                 title=item.title, source_url=item.source_url, application_deadline=item.application_deadline,
+                application_period=getattr(item, "application_period", None), apply_method=getattr(item, "apply_method", None),
+                target=getattr(item, "target", None), summary=getattr(item, "summary", None),
                 verdict=item.verdict, checks=item.checks,
             )
             for item in page.items

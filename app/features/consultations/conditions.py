@@ -1,20 +1,21 @@
 import re
-from typing import Literal
 
-from app.core.regions import MUNICIPALITY_NAMES
+from app.core.regions import MUNICIPALITY_PATTERN, spaced_location
 from app.features.consultations.schemas import (
     BusinessConditions,
     ConditionDraft,
     ConfirmedConditions,
+    ConsultationScope as Scope,
     PersonalConditions,
 )
 
 
-Scope = Literal["personal", "both"]
 BUSINESS_TERMS = ("가게", "사업자", "사업장", "음식점", "소상공인", "중소기업", "키오스크", "매출", "영업", "근로자", "창업", "업종")
 TOPICS = ("키오스크", "구직", "장학", "육아", "출산", "주거", "창업", "수출", "디지털", "보조기기")
 AGE = re.compile(r"(?<!\d)(\d{1,3})\s*(?:살|세)")
 AGE_STATEMENT = re.compile(AGE.pattern + r"(?:이에요|예요|입니다|이야|인데|이고요?|이라서|이지만)?")
+BIRTH_YEAR_STATEMENT = re.compile(r"(?<!\d)\d{4}\s*년생(?:이에요|예요|입니다|이야|인데|이고요?|이라서|이지만)?")
+GENERIC_BENEFIT_REQUEST = re.compile(r"혜택\s*(?:알려주세요|알려줘)")
 NUMBER_QUALIFIER = re.compile(r"\s*(?:이상|이하|미만|초과|정도|쯤|가량)")
 ACTIVITY_EXPRESSIONS = {
     "seeking": r"구직자|구직\s*중|취업\s*준비\s*중|취준생",
@@ -32,23 +33,29 @@ COMMON_WORDS = set(BUSINESS_TERMS) | {
     "있나요", "받을", "어떤", "무슨", "뭐가", "알려주세요", "찾아주세요", "운영", "신청",
     "나는", "저희는", "에서", "살아요", "살고있어요", "거주해요", "거주합니다",
 }
-PROVINCE_NAMES = "|".join(re.escape(name) for name in sorted(MUNICIPALITY_NAMES, key=len, reverse=True))
 REGION = re.compile(
-    rf"(?<![가-힣])(?:{PROVINCE_NAMES}|광주)(?:\s+[가-힣]{{1,10}}[시군구]){{0,2}}"
+    rf"(?<![가-힣])(?:{MUNICIPALITY_PATTERN}|광주)(?:\s*[가-힣]{{1,10}}[시군구](?:\s+[가-힣]{{1,10}}[시군구])?)?"
     r"|(?<![가-힣])(?:[가-힣]{2,8}[시군구]|[동서남북중]구)"
     r"(?=$|\s|[,.?!]|에서|에\s|입니다|예요)"
 )
 
 
-def consultation_scope(question: str, conditions: ConfirmedConditions | None) -> Scope:
-    business = conditions.business if conditions else None
-    if any(term in question for term in BUSINESS_TERMS) or (business and business.model_dump(exclude_none=True)):
+def consultation_scope(question: str) -> Scope:
+    ownership_terms = ("사업자", "사업장", "소상공인", "키오스크", "매출", "영업", "창업", "사장", "점주")
+    if any(term in question for term in ownership_terms) or (
+        "운영" in question and any(term in question for term in ("카페", "매장", "점포"))
+    ):
+        return "both"
+    if draft_activity_status(question) == "working" and ("재직" in question or WORKPLACE_STATEMENT.search(question)):
+        return "personal"
+    if any(term in question for term in BUSINESS_TERMS):
         return "both"
     return "personal"
 
 
 def search_topic(question: str) -> str | None:
     keywords = AGE_STATEMENT.sub(" ", REGION.sub(" ", question))
+    keywords = GENERIC_BENEFIT_REQUEST.sub(" ", BIRTH_YEAR_STATEMENT.sub(" ", keywords))
     recognized = next((topic for topic in TOPICS if topic in keywords), None)
     if recognized:
         return recognized
@@ -66,23 +73,25 @@ def draft_locations(question: str, scope: Scope) -> tuple[str | None, str | None
     if not locations:
         return None, None
     if scope == "personal":
-        return (locations[0][0] if len(locations) == 1 else None), None
+        return (spaced_location(locations[0][0]) if len(locations) == 1 else None), None
 
     residence, business = None, None
     for index, location in enumerate(locations):
         next_start = locations[index + 1].start() if index + 1 < len(locations) else len(question)
         context = question[location.end():next_start]
         if any(word in context for word in ("거주", "살고")):
-            residence = location[0] if residence is None else residence
+            residence = spaced_location(location[0]) if residence is None else residence
         elif any(word in context for word in ("운영", "사업장", "가게", "점포", "영업")):
-            business = location[0] if business is None else business
+            business = spaced_location(location[0]) if business is None else business
     return residence, business
 
 
 def missing_fields(conditions: ConfirmedConditions | None, scope: Scope) -> list[str]:
     conditions = conditions or ConfirmedConditions()
-    groups = [("personal", conditions.personal, ("residence", "age_years", "income_band"))]
-    if scope == "both":
+    groups = []
+    if scope != "business":
+        groups.append(("personal", conditions.personal, ("residence", "age_years", "income_band")))
+    if scope != "personal":
         groups.append(("business", conditions.business, ("location", "industry", "operating_years", "employee_count")))
     return [
         f"{group}.{field}"
@@ -107,7 +116,7 @@ def draft_activity_status(question: str) -> str | None:
 
 def prepare_conditions(question: str, confirmed: ConfirmedConditions | None = None) -> ConditionDraft:
     confirmed = confirmed or ConfirmedConditions()
-    scope = consultation_scope(question, confirmed)
+    scope = consultation_scope(question)
     personal = (confirmed.personal or PersonalConditions()).model_dump(exclude_none=True)
     business = (confirmed.business or BusinessConditions()).model_dump(exclude_none=True)
     age = AGE.search(question)

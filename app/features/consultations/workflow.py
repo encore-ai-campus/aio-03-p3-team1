@@ -99,7 +99,8 @@ class LangGraphConsultationRunner:
         graph.add_node("VERIFY", self._verify)
         graph.add_node("RESPONSE", self._respond)
         graph.add_edge(START, "PLAN")
-        graph.add_edge("PLAN", "PERSONAL")
+        graph.add_conditional_edges("PLAN", lambda state: "BUSINESS" if state["scope"] == "business" else "PERSONAL",
+                                    {"BUSINESS": "BUSINESS", "PERSONAL": "PERSONAL"})
         graph.add_conditional_edges("PERSONAL", lambda state: state["scope"], {"personal": "VERIFY", "both": "BUSINESS"})
         graph.add_edge("BUSINESS", "VERIFY")
         graph.add_edge("VERIFY", "RESPONSE")
@@ -131,9 +132,9 @@ class LangGraphConsultationRunner:
     def _plan(self, state: WorkflowState) -> WorkflowState:
         started = now()
         request = state["request"]
-        scope = consultation_scope(request.question, request.confirmed_conditions)
+        scope = request.scope or consultation_scope(request.question)
         missing = missing_fields(request.confirmed_conditions, scope)
-        agents = ["gov24", "bizinfo"] if scope == "both" else ["gov24"]
+        agents = {"both": ["gov24", "bizinfo"], "personal": ["gov24"], "business": ["bizinfo"]}[scope]
         topic = request.search_topic if "search_topic" in request.model_fields_set else search_topic(request.question)
         return {
             "scope": scope, "topic": topic, "missing_fields": missing,
@@ -177,9 +178,12 @@ class LangGraphConsultationRunner:
         }
 
     def _verify(self, state: WorkflowState) -> WorkflowState:
-        if not state["database_read_count"]:
-            raise WorkflowUnavailable
         started = now()
+        if not state["database_read_count"]:
+            raise WorkflowUnavailable(
+                steps=tuple(step(state, "VERIFY", started, "failed", "NO_SOURCE_VERIFIED")),
+                sources=tuple(state["sources"]),
+            )
         candidates = state["candidates"]
         return {"steps": step(
             state, "VERIFY", started, candidate_count=len(candidates),

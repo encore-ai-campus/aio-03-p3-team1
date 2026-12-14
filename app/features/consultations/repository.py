@@ -4,14 +4,16 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 
 from app.core.database import Database
-from app.features.consultations.execution import ConsultationExecution
+from app.features.consultations.execution import ConsultationExecution, WorkflowUnavailable
 from app.features.consultations.schemas import ConsultationTrace
 
 
 class ConsultationRepository(Protocol):
+    def turn_context(self, turn_id: UUID, user_id: UUID) -> dict | None: ...
+    def save_turn(self, turn_id: UUID, user_id: UUID, context: dict) -> None: ...
     def start(self, request_id: UUID, user_id: UUID) -> None: ...
     def finish(self, execution: ConsultationExecution) -> None: ...
-    def fail(self, request_id: UUID, code: str) -> None: ...
+    def fail(self, request_id: UUID, code: str, failure: WorkflowUnavailable | None = None) -> None: ...
     def trace(self, request_id: UUID, user_id: UUID) -> ConsultationTrace | None: ...
 
 
@@ -44,6 +46,21 @@ class PostgresConsultationRepository:
     def __init__(self, database: Database):
         self._database = database
 
+    def turn_context(self, turn_id: UUID, user_id: UUID) -> dict | None:
+        with self._database.connection() as conn:
+            row = conn.execute(
+                "select context from public.consultation_chat_turns where id = %s and user_id = %s",
+                (turn_id, user_id),
+            ).fetchone()
+        return row["context"] if row else None
+
+    def save_turn(self, turn_id: UUID, user_id: UUID, context: dict) -> None:
+        with self._database.connection() as conn:
+            conn.execute(
+                "insert into public.consultation_chat_turns (id, user_id, context) values (%s, %s, %s)",
+                (turn_id, user_id, Jsonb(context)),
+            )
+
     def start(self, request_id: UUID, user_id: UUID) -> None:
         with self._database.connection() as conn:
             conn.execute(
@@ -51,16 +68,19 @@ class PostgresConsultationRepository:
                 (request_id, user_id),
             )
 
-    def fail(self, request_id: UUID, code: str) -> None:
-        with self._database.connection() as conn:
-            conn.execute(
+    def fail(self, request_id: UUID, code: str, failure: WorkflowUnavailable | None = None) -> None:
+        with self._database.connection() as conn, conn.cursor() as cursor:
+            updated = cursor.execute(
                 """
                 update public.consultations
                    set status = 'failed', finished_at = now(), error_code = %s
                  where id = %s and status = 'running'
+                returning id
                 """,
                 (code, request_id),
-            )
+            ).fetchone()
+            if updated and failure is not None:
+                self._write_trace(cursor, request_id, failure.sources, failure.steps, {})
 
     def finish(self, execution: ConsultationExecution) -> None:
         result = execution.response
@@ -76,38 +96,44 @@ class PostgresConsultationRepository:
             ).fetchone()
             if updated is None:
                 raise RuntimeError("Consultation was already finalized or missing")
-            cursor.executemany(
-                """
-                insert into public.consultation_sources (
-                    consultation_id, source, dataset_version_id,
-                    latest_completed_source_run_id, search_status, freshness,
-                    candidate_count, error_code, collected_at
-                ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """,
-                [
-                    (
-                        result.request_id, source.source, source.dataset_version_id,
-                        execution.latest_source_runs.get(source.source),
-                        source.search_status, source.freshness,
-                        source.candidate_count, source.error_code, source.collected_at,
-                    )
-                    for source in result.sources
-                ],
+            self._write_trace(
+                cursor, result.request_id, result.sources, execution.steps, execution.latest_source_runs,
             )
-            cursor.executemany(
-                """
-                insert into public.consultation_steps (
-                    id, consultation_id, node, status, started_at, finished_at, error_code, summary
-                ) values (%s, %s, %s, %s, %s, %s, %s, %s)
-                """,
-                [
-                    (
-                        step.task_id, result.request_id, step.node, step.status, step.started_at,
-                        step.finished_at, step.error_code, Jsonb(trace_summary(step.summary)),
-                    )
-                    for step in execution.steps
-                ],
-            )
+
+    @staticmethod
+    def _write_trace(cursor, request_id, sources, steps, latest_source_runs) -> None:
+        cursor.executemany(
+            """
+            insert into public.consultation_sources (
+                consultation_id, source, dataset_version_id,
+                latest_completed_source_run_id, search_status, freshness,
+                candidate_count, error_code, collected_at
+            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    request_id, source.source, source.dataset_version_id,
+                    latest_source_runs.get(source.source),
+                    source.search_status, source.freshness,
+                    source.candidate_count, source.error_code, source.collected_at,
+                )
+                for source in sources
+            ],
+        )
+        cursor.executemany(
+            """
+            insert into public.consultation_steps (
+                id, consultation_id, node, status, started_at, finished_at, error_code, summary
+            ) values (%s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    step.task_id, request_id, step.node, step.status, step.started_at,
+                    step.finished_at, step.error_code, Jsonb(trace_summary(step.summary)),
+                )
+                for step in steps
+            ],
+        )
 
     def trace(self, request_id: UUID, user_id: UUID) -> ConsultationTrace | None:
         with self._database.connection() as conn:
@@ -127,7 +153,13 @@ class PostgresConsultationRepository:
                 select id as task_id, node, status, started_at, finished_at, error_code, summary
                   from public.consultation_steps
                  where consultation_id = %s
-                 order by started_at, id
+                 order by case node
+                    when 'PLAN' then 0
+                    when 'PERSONAL' then 1
+                    when 'BUSINESS' then 2
+                    when 'VERIFY' then 3
+                    when 'RESPONSE' then 4
+                 end
                 """,
                 (request_id,),
             ).fetchall()
