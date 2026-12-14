@@ -1,3 +1,4 @@
+import inspect
 import logging
 from uuid import UUID, uuid4
 
@@ -5,7 +6,7 @@ from app.core.database import DatabaseUnavailable
 from app.core.errors import ApiError
 from app.features.consultations.execution import ConsultationRunner, WorkflowUnavailable
 from app.features.consultations.repository import ConsultationRepository
-from app.features.consultations.schemas import ConsultationRequest, ConsultationResponse, ConsultationTrace
+from app.features.consultations.schemas import ConsultationRequest, ConsultationResponse, ConsultationTrace, TraceStep
 
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,7 @@ class ConsultationService:
     ):
         self._repository = repository
         self._runner = runner
+        self._live_steps = runner is not None and "on_step" in inspect.signature(runner).parameters
 
     def submit(self, user_id: UUID, payload: ConsultationRequest) -> ConsultationResponse:
         request_id = uuid4()
@@ -30,7 +32,10 @@ class ConsultationService:
         try:
             if self._runner is None:
                 raise WorkflowUnavailable
-            execution = self._runner(request_id, payload)
+            if self._live_steps:
+                execution = self._runner(request_id, payload, on_step=lambda item: self._save_step(request_id, item))
+            else:
+                execution = self._runner(request_id, payload)
             result = execution.response
             if result.request_id != request_id:
                 raise ValueError("Workflow returned a different request ID")
@@ -53,6 +58,10 @@ class ConsultationService:
         if result is None:
             raise ApiError(404, "CONSULTATION_NOT_FOUND", "상담 기록을 찾을 수 없습니다.")
         return result
+
+    def _save_step(self, request_id: UUID, item: TraceStep) -> None:
+        """Store a step as soon as it happens, so a run that fails midway still has its trace."""
+        self._repository.save_step(request_id, item)
 
     def _record_failure(self, request_id: UUID, code: str, failure: WorkflowUnavailable | None = None) -> None:
         try:

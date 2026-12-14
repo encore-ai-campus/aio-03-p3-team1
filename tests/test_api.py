@@ -24,6 +24,7 @@ AUTH = {"Authorization": "Bearer owner"}
 class MemoryRepository:
     def __init__(self):
         self.requests = {}
+        self.saved_steps = []
 
     def start(self, request_id, user_id):
         self.requests[request_id] = {
@@ -35,19 +36,43 @@ class MemoryRepository:
             "sources": [],
         }
 
+    def save_step(self, request_id, step):
+        self.saved_steps.append((request_id, step.node, step.status))
+        self._store(request_id, step)
+
+    def _store(self, request_id, step):
+        # Same rule as the Postgres upsert: one step per node, and only a running step is replaced.
+        steps = list(self.requests[request_id]["steps"])
+        for index, saved in enumerate(steps):
+            if saved.node == step.node:
+                if saved.status == "running":
+                    steps[index] = step
+                break
+        else:
+            steps.append(step)
+        self.requests[request_id]["steps"] = steps
+
     def fail(self, request_id, code, failure=None):
         self.requests[request_id].update(
             status="failed", finished_at=NOW, error_code=code
         )
         if failure is not None:
-            self.requests[request_id].update(steps=failure.steps, sources=failure.sources)
+            for step in failure.steps:
+                self._store(request_id, step)
+            self.requests[request_id].update(sources=failure.sources)
+        self.requests[request_id]["steps"] = [
+            step.model_copy(update={"status": "failed", "finished_at": NOW, "error_code": code})
+            if step.status == "running" else step
+            for step in self.requests[request_id]["steps"]
+        ]
 
     def finish(self, execution):
         result = execution.response
+        for step in execution.steps:
+            self._store(result.request_id, step)
         self.requests[result.request_id].update(
             status=result.status,
             finished_at=NOW,
-            steps=execution.steps,
             sources=result.sources,
         )
 
@@ -222,6 +247,53 @@ class ApiTests(TestCase):
         denied = client.get(url, headers={"Authorization": "Bearer other"})
         self.assertEqual(denied.status_code, 404)
         self.assertEqual(denied.json()["error"]["code"], "CONSULTATION_NOT_FOUND")
+
+    def test_steps_are_saved_while_the_graph_runs_without_duplicates(self):
+        from app.features.consultations.workflow import LangGraphConsultationRunner
+        from tests.test_consultation_workflow import Catalog
+
+        client = self.client(runner=LangGraphConsultationRunner(Catalog()))
+        response = client.post("/api/v1/consultations", headers=AUTH, json={"question": "관악구 구직자 지원"})
+        self.assertEqual(response.status_code, 201)
+        request_id = UUID(response.json()["request_id"])
+        live = [(node, status) for saved_id, node, status in self.repository.saved_steps if saved_id == request_id]
+        self.assertEqual(live[:6], [
+            ("PLAN", "running"), ("PLAN", "succeeded"), ("PERSONAL", "running"), ("PERSONAL", "succeeded"),
+            ("VERIFY", "running"), ("VERIFY", "succeeded"),
+        ])
+        trace = client.get(f"/api/v1/consultations/{request_id}/trace", headers=AUTH).json()
+        self.assertEqual([step["node"] for step in trace["steps"]], ["PLAN", "PERSONAL", "VERIFY", "RESPONSE"])
+        self.assertNotIn("running", [step["status"] for step in trace["steps"]])
+
+    def test_unexpected_failure_midway_keeps_the_steps_so_far(self):
+        from app.features.consultations.workflow import LangGraphConsultationRunner
+
+        class BrokenCatalog:
+            def search(self, **kwargs):
+                raise RuntimeError("unexpected")
+
+        client = self.client(runner=LangGraphConsultationRunner(BrokenCatalog()))
+        response = client.post("/api/v1/consultations", headers=AUTH, json={"question": "관악구 구직자 지원"})
+        self.assertEqual(response.status_code, 500)
+        trace = client.get(f'/api/v1/consultations/{response.json()["request_id"]}/trace', headers=AUTH).json()
+        self.assertEqual(trace["status"], "failed")
+        self.assertEqual(
+            [(step["node"], step["status"], step["error_code"]) for step in trace["steps"]],
+            [("PLAN", "succeeded", None), ("PERSONAL", "failed", "INTERNAL_ERROR")],
+        )
+
+    def test_step_storage_failure_does_not_stop_the_consultation(self):
+        from app.features.consultations.workflow import LangGraphConsultationRunner
+        from tests.test_consultation_workflow import Catalog
+
+        def unavailable(request_id, step):
+            raise RuntimeError("storage down")
+
+        self.repository.save_step = unavailable
+        client = self.client(runner=LangGraphConsultationRunner(Catalog()))
+        with self.assertLogs("app.features.consultations.workflow", level="WARNING"):
+            response = client.post("/api/v1/consultations", headers=AUTH, json={"question": "관악구 구직자 지원"})
+        self.assertEqual(response.status_code, 201)
 
     def test_exhausted_lookup_keeps_failed_steps_for_the_owner(self):
         from app.core.database import DatabaseUnavailable
