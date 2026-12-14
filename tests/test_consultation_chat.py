@@ -40,7 +40,16 @@ class ChatCatalog(Catalog):
         return page
 
 
-class ChatApiTests(TestCase):
+# A saved profile with every core condition, so tests about other behavior are not interrupted
+# by follow-up questions. Tests about questions pass their own profile.
+PROFILE = {
+    "personal": {"residence": "관악구", "age_years": 29, "employment_status": "seeking"},
+    "business": {"location": "서울 중구", "industry": "food"},
+}
+WITHOUT_RESIDENCE = {"personal": {"age_years": 29, "employment_status": "seeking"}}
+
+
+class ChatTestCase(TestCase):
     def setUp(self):
         self.catalog = ChatCatalog()
         self.repo = TurnRepository()
@@ -50,7 +59,9 @@ class ChatApiTests(TestCase):
             repository=self.repo, benefits=self.catalog,
         ))
 
-    def send(self, message, previous=None, **fields):
+    def send(self, message, previous=None, profile=PROFILE, **fields):
+        if previous is None and profile is not None:
+            fields.setdefault("confirmed_conditions", profile)
         payload = {"message": message, **fields}
         if previous:
             payload["previous_turn_id"] = previous["turn_id"]
@@ -58,8 +69,10 @@ class ChatApiTests(TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
+
+class ChatApiTests(ChatTestCase):
     def test_local_search_and_grounded_follow_ups(self):
-        need_region = self.send("우리 동네 구직 지원 찾아줘")
+        need_region = self.send("우리 동네 구직 지원 찾아줘", profile=WITHOUT_RESIDENCE)
         self.assertEqual(need_region["kind"], "clarification")
         self.assertFalse(self.catalog.calls)
         results = self.send("관악구요", need_region)
@@ -116,7 +129,9 @@ class ChatApiTests(TestCase):
         self.assertEqual([call[0] for call in self.catalog.calls], ["gov24", "bizinfo"])
 
     def test_scope_region_skip_and_owner_isolation(self):
-        business = self.send("우리 지역 키오스크 지원 찾아줘")
+        business = self.send(
+            "우리 지역 키오스크 지원 찾아줘", profile={**PROFILE, "business": {"industry": "food"}},
+        )
         self.assertIn("사업장", business["message"])
         district = self.send("중구요", business)
         self.assertIn("시·도", district["message"])
@@ -131,7 +146,7 @@ class ChatApiTests(TestCase):
         self.assertEqual(other.status_code, 404)
 
     def test_profile_supplies_region_without_blocking_on_optional_conditions(self):
-        result = self.send("우리 동네 구직 지원 찾아줘", confirmed_conditions={"personal": {"residence": "관악구"}})
+        result = self.send("우리 동네 구직 지원 찾아줘", profile={"personal": PROFILE["personal"]})
         self.assertIsNone(result["condition_updates"])
         self.assertEqual(result["kind"], "results")
         self.assertEqual(self.catalog.calls[0][2].personal.residence, "관악구")
@@ -156,3 +171,61 @@ class ChatApiTests(TestCase):
         response = self.send("첫 번째는?", no_items)
         self.assertIn("공고가 없어요", response["message"])
         self.assertEqual(len(self.catalog.calls), 3)
+
+
+class FollowUpQuestionTests(ChatTestCase):
+    def labels(self, turn):
+        return [choice["label"] for choice in turn["choices"]]
+
+    def test_asks_missing_core_conditions_one_at_a_time_up_to_two(self):
+        region = self.send("구직 지원 찾아줘", profile={})
+        self.assertEqual(region["kind"], "clarification")
+        self.assertIn("서울", self.labels(region))
+        self.assertEqual(self.labels(region)[-1], "그냥 보여줘")
+        age = self.send("관악구요", region)
+        self.assertEqual(age["kind"], "clarification")
+        self.assertIn("나이", age["message"])
+        self.assertFalse(self.catalog.calls)
+        results = self.send("33살이요", age)
+        self.assertEqual(results["kind"], "results")
+        self.assertEqual(results["choices"], [])
+        conditions = self.catalog.calls[0][2].personal
+        self.assertEqual((conditions.residence, conditions.age_years, conditions.employment_status), ("관악구", 33, None))
+        self.assertEqual(results["condition_updates"]["personal"]["age_years"], 33)
+
+    def test_saved_profile_fills_conditions_before_asking(self):
+        status = self.send("구직 지원 찾아줘", profile={"personal": {"residence": "관악구", "age_years": 29}})
+        self.assertIn("상황", status["message"])
+        self.assertEqual(self.labels(status), ["구직 중", "재직 중", "학생", "그냥 보여줘"])
+        results = self.send(status["choices"][1]["message"], status)
+        self.assertEqual(results["kind"], "results")
+        self.assertEqual(self.catalog.calls[0][2].personal.employment_status, "working")
+
+    def test_show_now_skips_the_remaining_questions(self):
+        region = self.send("구직 지원 찾아줘", profile={})
+        results = self.send("그냥 보여줘", region)
+        self.assertEqual(results["kind"], "results")
+        self.assertIsNone(self.catalog.calls[0][2].personal.residence)
+
+    def test_unknown_answer_counts_as_asked(self):
+        age = self.send("구직 지원 찾아줘", profile={"personal": {"residence": "관악구"}})
+        status = self.send("잘 모르겠어", age)
+        self.assertIn("상황", status["message"])
+        results = self.send("음 기타", status)
+        self.assertEqual(results["kind"], "results")
+        self.assertIsNone(self.catalog.calls[0][2].personal.age_years)
+
+    def test_business_asks_industry(self):
+        industry = self.send("창업 지원 찾아줘", profile={"business": {"location": "서울 중구"}})
+        self.assertIn("업종", industry["message"])
+        self.send("음식점업이에요", industry)
+        self.assertEqual(self.catalog.calls[0][2].business.industry, "food")
+
+    def test_a_new_request_while_asking_starts_over(self):
+        age = self.send("구직 지원 찾아줘", profile={"personal": {"residence": "관악구", "employment_status": "seeking"}})
+        self.assertIn("나이", age["message"])
+        again = self.send("주거 지원 찾아줘", age)
+        self.assertIn("나이", again["message"])
+        results = self.send("그냥 보여줘", again)
+        self.assertEqual(results["kind"], "results")
+        self.assertEqual(self.catalog.calls[0][1], "주거")
