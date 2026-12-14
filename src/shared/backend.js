@@ -143,9 +143,12 @@ export function toBenefit(item) {
       title: document.title,
       kind: document.kind ?? 'submit',
       group: document.group ?? null,
+      optional: Boolean(document.optional),
     })),
     docs: submitDocuments(item).map((document) => document.title),
     documentIds: submitDocuments(item).map((document) => document.id),
+    // 해당되는 사람만 내는 서류 표시 (docs와 같은 순서)
+    docOptional: submitDocuments(item).map((document) => Boolean(document.optional)),
     applyUrl: item.apply_url ?? null,
     source: item.source,
     sourceName: item.source === 'bizinfo' ? '기업마당' : '정부24',

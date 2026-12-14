@@ -38,14 +38,19 @@ export default function BenefitDetail({
     key: docKey(index),
     title,
     group: item.documents?.find((document) => document.id === docKey(index))?.group ?? null,
+    optional: Boolean(item.docOptional?.[index]),
   }))
+  // 진행도는 모두가 내야 하는 '필수' 서류만 센다. '해당되면' 서류는 내 상황에 맞을 때만 준비.
+  const required = checklist.filter((document) => !document.optional)
+  const requiredChecked = required.filter((document) => checked[document.key]).length
+  const optionalCount = checklist.length - required.length
   const noPaper = (item.documents ?? []).filter(
     (document) => document.kind === 'official' || document.kind === 'consent',
   )
   // 서류가 아니라 지켜야 할 내용(유의사항)은 체크하지 않고 읽어 보게 한다.
   const notes = (item.documents ?? []).filter((document) => document.kind === 'note')
-  const ready = checklist.length > 0 && checkedCount === checklist.length
-  const percent = checklist.length ? Math.round((checkedCount / checklist.length) * 100) : 0
+  const ready = required.length > 0 && requiredChecked === required.length
+  const percent = required.length ? Math.round((requiredChecked / required.length) * 100) : 0
   const real = Boolean(item.source)
   const counts = rows.reduce(
     (sum, row) => ({ ...sum, [row.status]: (sum[row.status] ?? 0) + 1 }),
@@ -226,13 +231,19 @@ export default function BenefitDetail({
       <section className="detail-section">
         <div className="doc-head">
           <h3>준비할 서류</h3>
-          {checklist.length > 0 && (
+          {required.length > 0 && (
             <span className={ready ? 'doc-count done' : 'doc-count'}>
-              {checkedCount} / {checklist.length}개 준비
+              필수 {requiredChecked} / {required.length}개 준비
             </span>
           )}
         </div>
-        {checklist.length > 0 && (
+        {optionalCount > 0 && (
+          <p className="doc-legend">
+            공고 원문의 전체 목록이에요. <span className="doc-tag">해당되면</span> 서류는
+            내 상황에 맞는 것만 준비하세요.
+          </p>
+        )}
+        {required.length > 0 && (
           <div className="doc-progress" aria-hidden="true">
             <span style={{ width: percent + '%' }} />
           </div>
@@ -251,6 +262,7 @@ export default function BenefitDetail({
                   onChange={(event) => onDocument(document.key, event.target.checked)}
                 />
                 <span>{document.title}</span>
+                {document.optional && <em className="doc-tag">해당되면</em>}
               </label>
             </div>
           ))}
@@ -280,7 +292,9 @@ export default function BenefitDetail({
           {ready
             ? '서류 준비가 끝났어요. 아래 버튼으로 바로 신청해 보세요.'
             : checklist.length
-              ? `서류를 챙길 때마다 체크해 두세요.${real ? ' 공고마다 추가 서류가 있을 수 있어요.' : ' · 예시 체크리스트'}`
+              ? required.length
+                ? `필수 서류를 다 챙기면 바로 신청할 수 있어요.${real ? ' 심사 중에 추가 서류를 요청받을 수 있어요.' : ' · 예시 체크리스트'}`
+                : '모두 해당되는 사람만 내는 서류예요. 내 상황에 맞는 것만 준비하세요.'
               : '이 공고는 서류 정보가 없어요. 공고 원문에서 확인해 주세요.'}
         </p>
       </section>
