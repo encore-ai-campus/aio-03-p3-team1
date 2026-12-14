@@ -2033,6 +2033,18 @@ ul {
   background-position: right 10px center;
   padding-right: 29px;
 }
+.field-wide {
+  grid-column: 1 / -1;
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.field select:disabled {
+  background-color: #f3f5fa;
+  color: #8a97b1;
+}
 .form-foot {
   background: #f0f4fb;
   border-top: 1px solid #d8e0f0;
