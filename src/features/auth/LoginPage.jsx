@@ -5,7 +5,8 @@ import { isDemoMode } from '../../shared/config.js'
 import { paths } from '../../app/routes.js'
 import { useAuth } from './AuthProvider.jsx'
 
-// 로그인 · 회원가입 화면. Supabase 설정이 없으면 데모 화면만 안내한다.
+// 로그인 · 회원가입 화면. 백엔드(/api/v1/auth/*)로 요청하고,
+// 백엔드 주소가 없으면 데모 화면만 안내한다.
 export default function LoginPage() {
   const auth = useAuth()
   const navigate = useNavigate()
@@ -40,6 +41,10 @@ export default function LoginPage() {
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email')).trim()
     const password = String(form.get('password'))
+    if (signup && password.length < 8) {
+      setMessage('비밀번호는 8자 이상으로 정해 주세요.')
+      return
+    }
     if (signup && password !== String(form.get('confirm'))) {
       setMessage('비밀번호 확인이 일치하지 않아요.')
       return
@@ -47,7 +52,11 @@ export default function LoginPage() {
     setBusy(true)
     try {
       if (signup) {
-        const { needsConfirm } = await auth.signUp(email, password)
+        const { needsConfirm } = await auth.signUp(
+          email,
+          password,
+          String(form.get('name') ?? '').trim(),
+        )
         if (needsConfirm) {
           setNotice(
             `${email}로 인증 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요.`,
@@ -82,6 +91,18 @@ export default function LoginPage() {
             : '상담 기록과 저장한 혜택을 이어서 확인하세요.'}
         </p>
         <form className="auth-form" onSubmit={submit}>
+          {signup && (
+            <label>
+              이름 (선택)
+              <input
+                type="text"
+                name="name"
+                autoComplete="name"
+                maxLength={80}
+                placeholder="화면에 보일 이름"
+              />
+            </label>
+          )}
           <label>
             이메일
             <input
@@ -98,7 +119,8 @@ export default function LoginPage() {
               type="password"
               name="password"
               autoComplete={signup ? 'new-password' : 'current-password'}
-              minLength={signup ? 6 : undefined}
+              minLength={signup ? 8 : undefined}
+              placeholder={signup ? '8자 이상' : undefined}
               required
             />
           </label>
