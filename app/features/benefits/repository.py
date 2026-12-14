@@ -1,5 +1,4 @@
 import re
-from collections import Counter
 
 from app.core.database import Database
 from app.features.benefits.matching import assess_conditions, location_rank_token
@@ -8,8 +7,6 @@ from app.features.benefits.queries import (
     IMPORTED_SNAPSHOTS,
     IMPORTED_TABLE_EXISTS,
     NOTICE_FILTERS,
-    PUBLISHED_DETAILS,
-    PUBLISHED_NOTICES,
     READ_ONLY,
     SORT_SQL,
     SOURCE_SNAPSHOTS,
@@ -25,7 +22,6 @@ from app.features.benefits.schemas import (
 from app.features.consultations.schemas import ConfirmedConditions, Freshness, Source, SourceResult, Verdict
 
 
-VERDICT_RANK = {"match": 0, "needs_review": 1, "not_match": 2}
 PUBLIC_ERROR_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,47}")
 
 
@@ -86,15 +82,12 @@ class PostgresBenefitCatalog:
         with self._database.connection() as connection:
             connection.execute(READ_ONLY)
             snapshots = {row["source"]: row for row in connection.execute(SOURCE_SNAPSHOTS, (sources,)).fetchall()}
-            published = [row for row in snapshots.values() if row["dataset_version_id"] is not None]
-            missing_sources = [src for src, row in snapshots.items() if row["dataset_version_id"] is None]
+            # Notices are read only from public.notice, which both the bulk load and the
+            # collection API write to. Collection runs still give each source its status.
             queries = []
             params = []
-            if published:
-                queries.append(PUBLISHED_NOTICES)
-                params.extend(([row["dataset_version_id"] for row in published], [row["source"] for row in published]))
-            if missing_sources and _has_imported_notices(connection):
-                imported = connection.execute(IMPORTED_SNAPSHOTS, (missing_sources,)).fetchall()
+            if snapshots and _has_imported_notices(connection):
+                imported = connection.execute(IMPORTED_SNAPSHOTS, (list(snapshots),)).fetchall()
                 for row in imported:
                     snapshots[row["source"]]["published_at"] = row["published_at"]
                 if imported:
@@ -102,7 +95,7 @@ class PostgresBenefitCatalog:
                     params.append([row["source"] for row in imported])
 
             # Imported notices have no structured criteria, so their verdict is always needs_review.
-            imported_only_excluded = not published and verdict not in (None, "needs_review")
+            imported_only_excluded = verdict not in (None, "needs_review")
             if queries and not imported_only_excluded:
                 category = (category or "").strip() or None
                 query = (query or "").strip() or None
@@ -116,23 +109,13 @@ class PostgresBenefitCatalog:
                     order_by = f"(strpos(coalesce(selected.region, ''), %s) > 0) desc, {order_by}"
                     sort_params = (locality,)
                 select = f"select selected.* {notices} order by {order_by}"
-                if published and (sort == "match" or verdict is not None):
-                    rows = connection.execute(select, (*params, *sort_params)).fetchall()
-                    items = [_benefit(row, snapshots[row["source"]], conditions) for row in rows]
-                    if verdict is not None:
-                        items = [item for item in items if item.verdict == verdict]
-                    if sort == "match":
-                        items.sort(key=lambda item: VERDICT_RANK[item.verdict])
-                    counts = dict(Counter(item.source for item in items))
-                    items = items[offset:offset + page_size]
-                else:
-                    counts = {
-                        row["source"]: row["count"] for row in connection.execute(
-                            f"select selected.source, count(*) {notices} group by selected.source", params,
-                        ).fetchall()
-                    }
-                    rows = connection.execute(select + " limit %s offset %s", (*params, *sort_params, page_size, offset)).fetchall()
-                    items = [_benefit(row, snapshots[row["source"]], conditions) for row in rows]
+                counts = {
+                    row["source"]: row["count"] for row in connection.execute(
+                        f"select selected.source, count(*) {notices} group by selected.source", params,
+                    ).fetchall()
+                }
+                rows = connection.execute(select + " limit %s offset %s", (*params, *sort_params, page_size, offset)).fetchall()
+                items = [_benefit(row, snapshots[row["source"]], conditions) for row in rows]
         return BenefitPage(
             items=items, total=sum(counts.values()), page=page, page_size=page_size,
             sources=[_source_result(snapshot, counts.get(src, 0)) for src, snapshot in snapshots.items()],
@@ -147,18 +130,12 @@ class PostgresBenefitCatalog:
         with self._database.connection() as connection:
             connection.execute(READ_ONLY)
             snapshot = connection.execute(SOURCE_SNAPSHOTS, ([source],)).fetchone()
-            version_id = snapshot["dataset_version_id"]
-            if version_id is not None:
-                row = connection.execute(PUBLISHED_DETAILS, (version_id, source, external_id)).fetchone()
-                if row is not None:
-                    return _benefit(row, snapshot, conditions)
             if _has_imported_notices(connection):
                 row = connection.execute(
                     f"select * from ({IMPORTED_NOTICES}) as selected where selected.external_id = %s",
                     ([source], external_id),
                 ).fetchone()
                 if row is not None:
-                    row["archived"] = version_id is not None
                     snapshot["published_at"] = row["published_at"]
                     return _benefit(row, snapshot, conditions)
         return None

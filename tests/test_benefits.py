@@ -149,7 +149,7 @@ class BenefitsTests(TestCase):
         self.assertEqual(page.latest_source_runs, {"gov24": FAILED_ID})
 
     def test_detail_uses_a_stable_url_safe_id_and_has_document_data(self):
-        database = StubDatabase([snapshot("gov24", published=True)], [{
+        database = StubDatabase([snapshot("gov24", published=True)], [], [{
             **NOTICE, "archived": False, "published_at": PUBLISHED_AT,
         }])
         catalog = PostgresBenefitCatalog(database)
@@ -182,7 +182,7 @@ class BenefitsTests(TestCase):
         self.assertEqual(catalog.search(source="gov24", verdict="needs_review").total, 1)
 
     def test_api_loads_conditions_only_for_authenticated_requests(self):
-        database = StubDatabase([snapshot("gov24", published=True)], [NOTICE])
+        database = StubDatabase([snapshot("gov24", published=True)], [], [{**NOTICE, "published_at": PUBLISHED_AT}])
         app = FastAPI()
         register_error_handlers(app)
         app.state.benefits = PostgresBenefitCatalog(database)
@@ -198,7 +198,7 @@ class BenefitsTests(TestCase):
         async def read():
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
                 guest = await client.get("/api/v1/benefits?kind=personal")
-                owner = await client.get("/api/v1/benefits?kind=personal&verdict=match&sort=match", headers={
+                owner = await client.get("/api/v1/benefits?kind=personal&sort=match", headers={
                     "Authorization": "Bearer owner",
                 })
                 return guest, owner

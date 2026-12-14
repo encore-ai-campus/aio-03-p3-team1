@@ -63,6 +63,8 @@ tests/                        # API 계약과 접근 권한 시험
 | `POST /api/v1/consultations` | `question`과 사용자가 확인한 `confirmed_conditions`로 LangGraph를 실행합니다. 공고 후보, 판단 근거, 답변과 출처 상태를 반환하고 실행 기록을 저장합니다. |
 | `GET /api/v1/consultations/{request_id}/trace` | 로그인한 사용자가 소유한 요청의 기록을 조회합니다. |
 | `GET /api/v1/admin/overview`, `GET /api/v1/admin/runs`, `GET /api/v1/admin/runs/{run_id}`, `GET /api/v1/admin/system` | 허용된 관리자가 실행 건수, 수집·상담 이력, 서버 및 기록된 출처 상태를 읽습니다. |
+| `POST /api/v1/collections` | `X-Collection-Token` 헤더가 `COLLECTION_ADMIN_TOKEN`과 같을 때 정부24·기업마당을 출처별로 몇 페이지(기본 2페이지×50건) 읽어 `notice` 테이블에 `(source, source_id)` 기준으로 upsert하고 `collection_runs`·`collection_source_runs`·`collection_attempts`에 기록합니다. 토큰이 설정되지 않으면 `503 COLLECTION_DISABLED`입니다. |
+| `GET /api/v1/notices` | `keyword`, `target`(`일반`·`사업자`), `source`, `include_closed`, `limit`, `offset`으로 `notice` 테이블만 검색합니다. 로그인은 필요 없고 외부 API는 호출하지 않습니다. |
 | `GET /health/ready` | 현재 버전이 사용하는 공고·상담·사용자 상태 테이블과 필드를 읽을 수 있으면 `200 ready`를 반환합니다. |
 
 ### 상담 에이전트 협업
@@ -80,7 +82,7 @@ OpenAI를 설정하면 담당 에이전트별로 주제만 보내 검색어를 �
 
 ## 적재된 공고 연결
 
-조회 API는 출처별 발행 스냅샷이 있으면 `public.notices`를 읽습니다. 해당 출처에 발행 스냅샷이 없으면 팀에서 적재한 `public.notice`를 읽습니다. 이 테이블의 계약은 `(source, source_id)` 공고 식별자, 공고명과 원문 URL, `data_as_of` 기준일입니다. 출처 값은 `gov24`와 `bizinfo`를 사용합니다.
+조회 API와 상담은 공고를 `public.notice`에서만 읽습니다. 팀에서 적재한 데이터와 수집 API가 갱신한 데이터가 모두 이 테이블에 있습니다. 수집 기록(`collection_source_runs`)은 출처별 최신 수집 성공·실패 상태를 표시하는 데만 씁니다. 이 테이블의 계약은 `(source, source_id)` 공고 식별자, 공고명과 원문 URL, `data_as_of` 기준일입니다. 출처 값은 `gov24`와 `bizinfo`를 사용합니다.
 
 응답의 `benefit_id`는 출처와 원본 ID로 생성됩니다. 프런트에서 저장한 혜택, 상담 후보, 상세 조회에 같은 ID를 사용합니다. 원문에만 있는 조건이나 별도 서류 목록이 확인되지 않은 항목은 공고 원문에서 확인할 수 있습니다.
 
@@ -108,6 +110,24 @@ uv run --locked python -X utf8 -m app.features.collection.sample_apis all --limi
 ```
 
 이 명령은 원본 응답의 첫 페이지만 출력합니다. 혜택 조회 API는 위의 PostgreSQL 테이블을 사용합니다.
+
+## 공고 수집과 검색
+
+`supabase/migrations/20261214000004_api_collection_runs.sql`을 먼저 적용합니다. GitHub Actions가 아닌 API에서 시작한 수집도 `collection_runs`에 기록할 수 있게 합니다.
+
+```powershell
+# .env에 COLLECTION_ADMIN_TOKEN=<임의의 긴 문자열> 추가 후
+$headers = @{ 'X-Collection-Token' = $env:COLLECTION_ADMIN_TOKEN }
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/collections -Headers $headers
+Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/notices?keyword=청년&target=일반'
+```
+
+- 본문은 생략할 수 있습니다. `{"sources":["gov24"],"pages":2,"per_page":50}`처럼 출처와 양을 고를 수 있고, GitHub Actions에서 호출할 때는 `github_run_id`, `github_run_attempt`를 함께 보냅니다.
+- 공고는 Supabase의 `notice` 테이블 하나에 모입니다. 2026-12-13에 일괄 적재한 데이터(약 1.2만 건)가 이미 들어 있고, 수집 API는 같은 `(source, source_id)` 행을 갱신하거나 새로 추가합니다. API가 주지 않는 값(`region`, `conditions`, 정부24 상세 URL)은 기존 값을 유지합니다.
+- 출처별 upsert와 실행 성공 기록은 한 트랜잭션으로 처리합니다. 한 출처의 수집이 실패해도 기존 행이 그대로 남아 검색됩니다. 검색 응답의 `sources`에서 출처별 건수, 마지막 적재 시각(`data_as_of`), 최근 수집 실패 여부를 볼 수 있습니다.
+- 실패는 `error_code`로 남습니다: `SOURCE_KEY_MISSING`, `SOURCE_TIMEOUT`, `SOURCE_CONNECTION_FAILED`, `SOURCE_API_ERROR`(기관 오류코드·HTTP 오류), `RESPONSE_FORMAT_CHANGED`, `NO_VALID_NOTICES`(ID·제목이 있는 항목 없음), `NOTICE_WRITE_FAILED`.
+- `target=일반`은 `notice.target`에 개인·가구가 들어 있는 정부24 공고, `target=사업자`는 소상공인·법인/시설/단체가 들어 있는 정부24 공고와 기업마당 공고 전체입니다. `deadline_end`가 지난 공고는 기본으로 제외하고, 날짜가 없으면(상시신청·확인필요 등) 마감되지 않은 것으로 봅니다.
+- 기업마당 응답의 필드 이름(`pblancId`, `pblancNm` 등)은 실제 응답으로 아직 확인하지 않았습니다. 샘플 스크립트로 응답을 보고 다르면 `app/features/collection/mapping.py`를 맞춥니다.
 
 ## 테스트
 

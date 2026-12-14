@@ -29,33 +29,6 @@ SOURCE_SNAPSHOTS = """
      order by requested.source_position
 """
 
-NOTICE_FIELDS = """
-    notice.external_id, notice.title, notice.source_url, notice.agency,
-    notice.summary_text as summary, notice.target_text as target, notice.category,
-    notice.region, notice.application_period, notice.deadline as application_deadline,
-    notice.source_updated_at, notice.documents, notice.criteria,
-    (notice.is_closed or coalesce(notice.deadline < (current_timestamp at time zone 'Asia/Seoul')::date, false)) as is_closed,
-    null::text as agency_type, null::text as apply_method, null::text as deadline_type
-"""
-
-PUBLISHED_NOTICES = f"""
-    select selected.source, null::timestamptz as published_at, false as archived, {NOTICE_FIELDS}
-      from unnest(%s::uuid[], %s::text[]) as selected(dataset_version_id, source)
-      join public.notices as notice using (dataset_version_id)
-     where {_official_url('selected.source', 'notice.source_url')}
-"""
-
-PUBLISHED_DETAILS = f"""
-    select run.source, run.published_at, run.id <> %s::uuid as archived, {NOTICE_FIELDS}
-      from public.notices as notice
-      join public.collection_source_runs as run on run.id = notice.dataset_version_id
-     where run.source = %s and run.status = 'succeeded' and run.published_at is not null
-       and notice.external_id = %s
-       and {_official_url('run.source', 'notice.source_url')}
-     order by run.published_at desc, run.id desc
-     limit 1
-"""
-
 IMPORTED_TABLE_EXISTS = "select to_regclass('public.notice') is not null as table_exists"
 
 IMPORTED_SOURCE_FILTER = """
