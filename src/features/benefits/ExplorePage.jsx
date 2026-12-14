@@ -1,5 +1,8 @@
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../../shared/Icon.jsx'
 import BenefitCard from './BenefitCard.jsx'
+import { PAGE_SIZE, useBenefitPage } from './useBenefitPage.js'
+import { serverCategories } from '../../shared/backend.js'
 import {
   benefits,
   filterBenefits,
@@ -59,6 +62,15 @@ const profileFields = {
   business: ['bizRegion', 'industry', 'years', 'revenue', 'workers'],
 }
 
+// 페이지 번호: 1 … 4 5 [6] 7 8 … 40
+function pageNumbers(page, pages) {
+  const set = new Set([1, pages, page - 2, page - 1, page, page + 1, page + 2])
+  const numbers = [...set].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b)
+  return numbers.flatMap((n, i) =>
+    i > 0 && n - numbers[i - 1] > 1 ? ['…', n] : [n],
+  )
+}
+
 export default function ExplorePage({
   kind,
   setKind,
@@ -75,24 +87,58 @@ export default function ExplorePage({
   onReset,
   onToast,
   onChat,
+  live = false,
+  refreshKey,
 }) {
-  const categories = [
-    '전체',
-    ...new Set(
-      benefits
-        .filter((item) => item.kind === kind)
-        .map((item) => item.category),
-    ),
-  ]
+  // live: 백엔드 실제 공고 → 서버에서 20건씩, 아니면 예시 공고를 화면에서 20건씩
+  const categories = live
+    ? ['전체', ...serverCategories[kind]]
+    : [
+        '전체',
+        ...new Set(
+          benefits
+            .filter((item) => item.kind === kind)
+            .map((item) => item.category),
+        ),
+      ]
   const category = categories.includes(filters.category)
     ? filters.category
     : '전체'
-  const list = filterBenefits({
+  const [page, setPage] = useState(1)
+  const listTop = useRef(null)
+  const filterKey = [kind, filters.query, category, filters.status, filters.sort].join('|')
+  // 조건이 바뀌면 1쪽부터
+  useEffect(() => {
+    setPage(1)
+  }, [filterKey])
+  const server = useBenefitPage({
+    enabled: live,
     kind,
-    mode,
-    filters: { ...filters, category },
-    profile,
+    query: filters.query,
+    category,
+    status: filters.status,
+    sort: filters.sort,
+    page,
+    refreshKey,
   })
+  const localList = live
+    ? []
+    : filterBenefits({
+        kind,
+        mode,
+        filters: { ...filters, category },
+        profile,
+      })
+  const total = live ? server.total : localList.length
+  const list = live
+    ? server.items
+    : localList.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+
+  function goPage(next) {
+    setPage(Math.min(Math.max(1, next), pages))
+    listTop.current?.scrollIntoView({ block: 'start' })
+  }
   const businessError = kind === 'business' && mode === 'error'
   const banner = modeMessages[mode]
   const empty =
@@ -194,7 +240,7 @@ export default function ExplorePage({
               '자료 조회 불가'
             ) : (
               <>
-                검색 결과 <strong>{list.length}</strong>건
+                검색 결과 <strong>{total.toLocaleString('ko-KR')}</strong>건
               </>
             )}
           </div>
@@ -280,8 +326,27 @@ export default function ExplorePage({
             </div>
           )}
         </div>
-        <div className="benefit-grid" id="exploreCards">
-          {list.length ? (
+        <div ref={listTop} className="list-anchor" />
+        {live && server.error && (
+          <div className="mode-banner error">
+            <Icon name="info" />
+            <div>
+              <strong>공고를 불러오지 못했어요.</strong>
+              {server.error}
+            </div>
+          </div>
+        )}
+        <div
+          className={'benefit-grid' + (live && server.loading ? ' is-loading' : '')}
+          id="exploreCards"
+          aria-busy={live && server.loading}
+        >
+          {live && server.loading && !list.length ? (
+            <div className="empty">
+              <Icon name="refresh" />
+              <h3>공고를 불러오고 있어요…</h3>
+            </div>
+          ) : list.length ? (
             list.map((item) => (
               <BenefitCard
                 key={item.id}
@@ -310,9 +375,54 @@ export default function ExplorePage({
             </div>
           )}
         </div>
+        {pages > 1 && (
+          <nav className="pager" aria-label="혜택 목록 페이지">
+            <button
+              type="button"
+              className="pager-btn"
+              onClick={() => goPage(page - 1)}
+              disabled={page === 1}
+              aria-label="이전 페이지"
+            >
+              <Icon name="chevron" />
+            </button>
+            {pageNumbers(page, pages).map((number, index) =>
+              number === '…' ? (
+                <span key={'gap' + index} className="pager-gap">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={number}
+                  type="button"
+                  className={'pager-num' + (number === page ? ' on' : '')}
+                  aria-current={number === page ? 'page' : undefined}
+                  onClick={() => goPage(number)}
+                >
+                  {number}
+                </button>
+              ),
+            )}
+            <button
+              type="button"
+              className="pager-btn next"
+              onClick={() => goPage(page + 1)}
+              disabled={page === pages}
+              aria-label="다음 페이지"
+            >
+              <Icon name="chevron" />
+            </button>
+            <span className="pager-info">
+              {((page - 1) * PAGE_SIZE + 1).toLocaleString('ko-KR')}–
+              {Math.min(page * PAGE_SIZE, total).toLocaleString('ko-KR')} /{' '}
+              {total.toLocaleString('ko-KR')}건
+            </span>
+          </nav>
+        )}
         <p className="section-footnote">
-          모든 공고와 금액·날짜는 시연용입니다. 실제 자격 심사나 신청 접수로
-          연결되지 않습니다.
+          {live
+            ? '정부24 · 기업마당 공고를 매일 모아 보여 드려요. 실제 선정과 신청은 각 기관에서 해요.'
+            : '모든 공고와 금액·날짜는 시연용입니다. 실제 자격 심사나 신청 접수로 연결되지 않습니다.'}
         </p>
         <div className="demo-controls">
           <span>시연 기준일 2026.12.10 · 화면 상태를 바꿔 볼 수 있어요.</span>

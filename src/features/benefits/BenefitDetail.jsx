@@ -1,6 +1,6 @@
 import Icon from '../../shared/Icon.jsx'
 import { StatusBadge } from './BenefitCard.jsx'
-import { formatStamp, judge, usesPreviousData } from './benefitsData.js'
+import { dayCount, formatStamp, judge, usesPreviousData } from './benefitsData.js'
 
 const verdictSummary = {
   pass: '확인한 기본 조건이 일치해요.',
@@ -34,27 +34,70 @@ export default function BenefitDetail({
   const docKey = (index) => item.documentIds?.[index] ?? index
   const checkedCount = item.docs.filter((_, index) => checked[docKey(index)]).length
   const real = Boolean(item.source)
+  const counts = rows.reduce(
+    (sum, row) => ({ ...sum, [row.status]: (sum[row.status] ?? 0) + 1 }),
+    {},
+  )
+  const days = item.due ? dayCount(item.due) : null
+  const dueText =
+    days == null
+      ? item.value === '상시 신청'
+        ? '상시 신청'
+        : '마감일 원문 확인'
+      : days < 0
+        ? '마감됨'
+        : days === 0
+          ? '오늘 마감'
+          : 'D-' + days + ' · ' + due + ' 마감'
+  const summaryLine = [
+    counts.pass && `일치 ${counts.pass}개`,
+    counts.need && `확인 필요 ${counts.need}개`,
+    counts.fail && `미충족 ${counts.fail}개`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <>
       <p className="dialog-label">
-        {item.category} · {real ? item.sourceName + ' 공고' : '화면 시연용 공고'}
+        {[item.agency, real ? item.sourceName : '화면 시연용 공고', item.category]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
-      <StatusBadge verdict={verdict} />
       <h2 className="detail-title" id="detailTitle">
         {item.name}
       </h2>
-      <div className="detail-value">
-        {item.value}
-        {!real && <small>예시 금액·내용</small>}
+      <div className="detail-head-tags">
+        <StatusBadge verdict={verdict} />
+        <span
+          className={
+            'bc-due ' +
+            (days == null ? 'calm' : days < 0 ? 'closed' : days <= 3 ? 'urgent' : days <= 7 ? 'soon' : 'calm')
+          }
+        >
+          {dueText}
+        </span>
+        {!real && <span className="bc-tag plain">{item.value} · 예시</span>}
       </div>
-      <div className="detail-info">
-        <strong>{verdictSummary[verdict]}</strong>
-        {verdict === 'need'
-          ? '모르는 정보와 원문 확인이 필요한 내용은 임의로 확정하지 않아요.'
-          : real
-            ? '아래 내용은 입력한 조건과 공고 조건의 대조 결과이며, 실제 선정은 기관 심사로 결정돼요.'
-            : '아래 내용은 예시 규칙과의 대조 결과이며 실제 선정·지급을 보장하지 않습니다.'}
+      <div className={'verdict-box ' + verdict}>
+        <strong>
+          {verdictSummary[verdict]}
+          {summaryLine && <span> {summaryLine}</span>}
+        </strong>
+        <p>
+          {verdict === 'need'
+            ? '모르는 조건은 임의로 확정하지 않아요. 내 조건을 채우면 바로 다시 판정해요.'
+            : verdict === 'fail'
+              ? '맞지 않는 조건이 있어요. 조건이 바뀌었다면 수정해 보세요.'
+              : real
+                ? '입력한 조건과 공고 조건의 대조 결과예요. 실제 선정은 기관 심사로 결정돼요.'
+                : '예시 규칙과의 대조 결과이며 실제 선정·지급을 보장하지 않습니다.'}
+        </p>
+        {verdict !== 'pass' && (
+          <button type="button" className="verdict-fix" onClick={onProfile}>
+            내 조건 채우기
+          </button>
+        )}
       </div>
       <section className="detail-section">
         <h3>내 조건과 하나씩 대조</h3>
@@ -160,9 +203,20 @@ export default function BenefitDetail({
         </p>
       </section>
       <div className="detail-actions">
+        {real && item.url && (
+          <a
+            className="btn"
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            원문 보고 신청하기
+            <Icon name="chevron" className="icon link-arrow" />
+          </a>
+        )}
         <button
           type="button"
-          className="btn"
+          className={real && item.url ? 'btn outline' : 'btn'}
           data-plan={item.id}
           onClick={() => onPlan(item.id)}
         >

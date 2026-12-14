@@ -19,11 +19,11 @@ export function useBenefits(userKey) {
     if (isDemoMode) return
     let active = true
     fetchBenefits()
-      .then(({ items, total, sources }) => {
+      .then(({ items, total, totals, sources }) => {
         if (!active) return
         if (!items.length) throw new Error('empty')
         setBenefits(items, 'api')
-        setState({ source: 'api', loading: false, total, sources })
+        setState({ source: 'api', loading: false, total, totals, sources })
       })
       .catch(() => {
         if (!active) return
@@ -47,5 +47,5 @@ export function useBenefits(userKey) {
     return benefit
   }, [])
 
-  return { ...state, reload, ensure }
+  return { ...state, version, reload, ensure }
 }

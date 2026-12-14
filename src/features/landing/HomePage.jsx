@@ -15,6 +15,7 @@ export default function HomePage({
   onSample,
   onCategory,
   onDetail,
+  stats,
 }) {
   return (
     <div className="view active" id="view-home">
@@ -82,6 +83,22 @@ export default function HomePage({
           </div>
         </div>
       </section>
+      {stats && (
+        <div className="container home-stats" aria-label="모아 둔 공고 규모">
+          <div>
+            <strong>{stats.personal.toLocaleString('ko-KR')}</strong>
+            <span>정부24 혜택</span>
+          </div>
+          <div>
+            <strong>{stats.business.toLocaleString('ko-KR')}</strong>
+            <span>기업마당 지원사업</span>
+          </div>
+          <div>
+            <strong>매일</strong>
+            <span>새 공고 자동 수집</span>
+          </div>
+        </div>
+      )}
       <div className="intro-strip">
         <div className="container">
           <strong>모르면 놓치기 쉬운 기회, 이제 함께 확인해요.</strong>

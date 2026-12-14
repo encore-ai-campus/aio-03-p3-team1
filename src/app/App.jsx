@@ -431,6 +431,7 @@ export default function App() {
                 onSample={chat.start}
                 onCategory={onCategory}
                 onDetail={setDetailId}
+                stats={notices.source === 'api' ? notices.totals : null}
               >
                 {homeItems.map(renderCard)}
               </HomePage>
@@ -486,6 +487,8 @@ export default function App() {
                 onReset={resetDemo}
                 onToast={showToast}
                 onChat={() => navigate('chat')}
+                live={notices.source === 'api'}
+                refreshKey={(auth.user?.id ?? 'guest') + ':' + notices.version}
               />
             }
           />
