@@ -121,12 +121,13 @@ export const demoMyProfile = {
   household: ['JA0404'],
 }
 
-export function readMyProfile(storage) {
+export function readMyProfile(storage, demo = true) {
+  const fallback = demo ? demoMyProfile : emptyMyProfile
   try {
     const saved = JSON.parse(storage?.getItem(storageKey) ?? 'null')
-    return saved ? { ...emptyMyProfile, ...saved } : demoMyProfile
+    return saved ? { ...emptyMyProfile, ...saved } : fallback
   } catch {
-    return demoMyProfile
+    return fallback
   }
 }
 

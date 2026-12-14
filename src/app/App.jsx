@@ -86,7 +86,7 @@ export default function App() {
   const [mode, setMode] = useState('normal')
   const [filters, setFilters] = useState(initialFilters)
   const [myProfile, setMyProfile] = useState(() =>
-    readMyProfile(browserStorage()),
+    readMyProfile(browserStorage(), isDemoMode),
   )
   const [profile, setProfile] = useState(() => ({
     ...initialProfile,
