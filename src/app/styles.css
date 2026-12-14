@@ -4120,3 +4120,165 @@ dialog::backdrop {
   font-size: 13.5px;
   font-weight: 700;
 }
+/* ── 정보 중심 혜택 카드 (그림 대신 기관·제목·조건·마감) ── */
+.benefit-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.benefit-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  transform: none;
+}
+.benefit-card:hover {
+  transform: none;
+  border-color: #c9d5f5;
+  box-shadow: 0 6px 18px rgba(15, 31, 61, 0.06);
+}
+.home-benefits .benefit-card:last-child {
+  display: grid;
+}
+.bc-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.bc-icon .icon {
+  width: 22px;
+  height: 22px;
+}
+.bc-icon.tint-blue { background: #eaf0ff; color: #2f5bff; }
+.bc-icon.tint-green { background: #e7f6ef; color: #12805c; }
+.bc-icon.tint-violet { background: #f0ecff; color: #6a4fd8; }
+.bc-icon.tint-magenta { background: #fcebf4; color: #b4377a; }
+.bc-icon.tint-aqua { background: #e4f6f8; color: #11808f; }
+.bc-icon.tint-orange { background: #fff1e5; color: #b45a12; }
+.bc-main {
+  min-width: 0;
+}
+.bc-meta {
+  margin: 0 0 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.benefit-card h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: -0.03em;
+}
+.bc-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.bc-title:hover {
+  color: var(--primary);
+}
+.bc-title:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.bc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.bc-tags .status {
+  font-size: 12px;
+  padding: 1px 7px;
+}
+.bc-tag {
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 1px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.bc-tag.pass { background: var(--success-soft); color: var(--success); }
+.bc-tag.need { background: var(--warning-soft); color: var(--warning); }
+.bc-tag.fail { background: var(--danger-soft); color: var(--danger); }
+.bc-tag.plain { background: var(--soft); color: var(--muted); }
+.bc-tag.stale { background: var(--warning-soft); color: var(--warning); font-weight: 700; }
+.bc-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.bc-due {
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.bc-due.urgent { background: var(--danger-soft); color: var(--danger); }
+.bc-due.soon { background: var(--warning-soft); color: var(--warning); }
+.bc-due.calm { background: var(--soft); color: var(--muted); }
+.bc-due.closed { background: var(--soft); color: var(--muted); text-decoration: line-through; }
+.bc-actions {
+  display: flex;
+  gap: 4px;
+}
+.bc-act {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--muted);
+}
+.bc-act .icon {
+  width: 16px;
+  height: 16px;
+}
+.bc-act:hover {
+  border-color: #b9c8ff;
+  color: var(--primary);
+}
+.bc-act[aria-pressed='true'] {
+  border-color: #b9c8ff;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+@media (max-width: 900px) {
+  .benefit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .benefit-card {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  .bc-icon {
+    width: 38px;
+    height: 38px;
+  }
+  .bc-side {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

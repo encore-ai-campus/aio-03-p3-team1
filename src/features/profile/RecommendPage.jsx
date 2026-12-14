@@ -17,10 +17,17 @@ export default function RecommendPage({
     .filter((item) => kinds.includes(item.kind))
     .map((item) => ({ item, verdict: judge(item, judgeProfile).verdict }))
     .filter(({ verdict }) => verdict !== 'fail')
+    // 이미 마감된 공고는 추천하지 않는다
+    .filter(({ item }) => !item.due || dayCount(item.due) >= 0)
     .sort((a, b) => dayCount(a.item.due) - dayCount(b.item.due))
-  const ready = judged.filter(({ verdict }) => verdict === 'pass')
-  const check = judged.filter(({ verdict }) => verdict === 'need')
-  const soon = judged.filter(({ item }) => dayCount(item.due) <= 7).length
+  const isSoon = ({ item }) => item.due && dayCount(item.due) <= 7
+  const urgent = judged.filter(isSoon)
+  const ready = judged.filter((row) => row.verdict === 'pass' && !isSoon(row))
+  const check = judged.filter((row) => row.verdict === 'need' && !isSoon(row))
+  const soon = urgent.length
+  const passCount = judged.filter((row) => row.verdict === 'pass').length
+  const needCount = judged.length - passCount
+  const shown = 10
   const { filled, total } = completeness(myProfile)
   const chips = profileChips(myProfile)
 
@@ -29,10 +36,14 @@ export default function RecommendPage({
       <div className="container page-wrap">
         <div className="page-top">
           <div>
-            <p className="page-eyebrow">FOR YOU</p>
-            <h1 className="page-title">나를 위한 추천 혜택</h1>
+            <p className="page-eyebrow">추천 혜택</p>
+            <h1 className="page-title">
+              {chips.length
+                ? chips.slice(0, 3).join(' · ') + ' 님께 맞는 혜택'
+                : '나를 위한 추천 혜택'}
+            </h1>
             <p className="page-subtitle">
-              내 프로필 조건으로 미리 골라 뒀어요. 따로 찾지 않아도 돼요.
+              내 조건으로 미리 골라 뒀어요. 따로 찾지 않아도 돼요.
             </p>
           </div>
           <button type="button" className="btn outline" onClick={onEdit}>
@@ -49,13 +60,13 @@ export default function RecommendPage({
             )}
           </div>
           <div className="rc-stats">
-            <div>
-              <b>{ready.length}건</b>
-              <span>조건이 맞아요</span>
+            <div className="good">
+              <b>{passCount}건</b>
+              <span>바로 신청 가능</span>
             </div>
             <div>
-              <b>{check.length}건</b>
-              <span>확인하면 받을 수 있어요</span>
+              <b>{needCount}건</b>
+              <span>확인하면 가능</span>
             </div>
             <div className={soon ? 'hot' : undefined}>
               <b>{soon}건</b>
@@ -73,25 +84,40 @@ export default function RecommendPage({
           )}
         </div>
 
+        {urgent.length > 0 && (
+          <section className="rc-group">
+            <h2>
+              놓치기 전에 <small>7일 안에 마감돼요</small>
+            </h2>
+            <div className="benefit-grid">
+              {urgent.slice(0, shown).map(({ item }) => renderCard(item))}
+            </div>
+          </section>
+        )}
         {ready.length > 0 && (
           <section className="rc-group">
             <h2>
-              조건이 맞는 혜택 <small>마감이 가까운 순서</small>
+              조건이 모두 맞아요 <small>마감이 가까운 순서</small>
             </h2>
             <div className="benefit-grid">
-              {ready.map(({ item }) => renderCard(item))}
+              {ready.slice(0, shown).map(({ item }) => renderCard(item))}
             </div>
           </section>
         )}
         {check.length > 0 && (
           <section className="rc-group">
             <h2>
-              확인하면 받을 수 있는 혜택{' '}
+              확인하면 받을 수 있어요{' '}
               <small>모르는 조건이 있어 원문 확인이 필요해요</small>
             </h2>
             <div className="benefit-grid">
-              {check.map(({ item }) => renderCard(item))}
+              {check.slice(0, shown).map(({ item }) => renderCard(item))}
             </div>
+            {check.length > shown && (
+              <button type="button" className="rc-more" onClick={onExplore}>
+                {check.length - shown}건 더 보기 · 혜택 탐색에서
+              </button>
+            )}
           </section>
         )}
         {judged.length === 0 && (

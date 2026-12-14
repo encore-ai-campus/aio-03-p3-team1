@@ -136,18 +136,20 @@ export default function ExplorePage({
   return (
     <div className="view active" id="view-explore">
       <div className="container page-wrap">
-        <div className="discovery-banner">
+        <div className="page-top">
           <div>
-            <p className="eyebrow">내 상황에 가까운 기회</p>
-            <h2>
-              필요한 혜택부터,
-              <br />
-              하나씩 살펴보세요.
-            </h2>
-            <p>관심 있는 혜택을 모으고, 조건과 신청 준비를 확인해요.</p>
+            <h1 className="page-title">혜택 탐색</h1>
+            <p className="page-subtitle">
+              조건을 고르면 바로 걸러져요. 판정은 내 조건 기준이에요.
+            </p>
           </div>
-          <button type="button" className="btn" data-go="chat" onClick={onChat}>
-            나에게 맞춰 상담하기
+          <button
+            type="button"
+            className="btn outline"
+            data-go="chat"
+            onClick={onChat}
+          >
+            AI에게 맞춰 찾기
           </button>
         </div>
         <div className="profile-strip">

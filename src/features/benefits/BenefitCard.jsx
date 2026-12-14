@@ -2,30 +2,57 @@ import Icon from '../../shared/Icon.jsx'
 import {
   dateLabel,
   dayCount,
-  formatStamp,
   judge,
   usesPreviousData,
   verdictLabels,
 } from './benefitsData.js'
-import careerPoster from './posters/career.svg'
-import culturePoster from './posters/culture.svg'
-import digitalPoster from './posters/digital.svg'
-import homePoster from './posters/home.svg'
-import shopPoster from './posters/shop.svg'
-import studyPoster from './posters/study.svg'
 
-const posters = {
-  career: [careerPoster, '가방'],
-  culture: [culturePoster, '문화 이용권'],
-  digital: [digitalPoster, '키오스크'],
-  home: [homePoster, '집'],
-  shop: [shopPoster, '가게'],
-  study: [studyPoster, '책'],
+// 분야 → 아이콘과 색 (그림 대신 작은 아이콘 타일로 분야를 구분)
+const visuals = {
+  career: ['bag', 'tint-green'],
+  study: ['book', 'tint-violet'],
+  home: ['home', 'tint-blue'],
+  culture: ['spark', 'tint-magenta'],
+  digital: ['file', 'tint-aqua'],
+  shop: ['shop', 'tint-orange'],
 }
 
 export function StatusBadge({ verdict }) {
   const className = verdict === 'pass' ? 'status' : 'status ' + verdict
   return <span className={className}>{verdictLabels[verdict]}</span>
+}
+
+// 마감 표시: 오늘·3일 이내는 빨강, 7일 이내는 주황, 그 밖은 회색
+function deadline(item) {
+  if (!item.due) {
+    return item.value === '상시 신청'
+      ? { text: '상시', tone: 'calm' }
+      : { text: '일정 확인', tone: 'calm' }
+  }
+  const days = dayCount(item.due)
+  if (days < 0) return { text: '마감', tone: 'closed' }
+  if (days === 0) return { text: '오늘 마감', tone: 'urgent' }
+  return {
+    text: 'D-' + days,
+    tone: days <= 3 ? 'urgent' : days <= 7 ? 'soon' : 'calm',
+  }
+}
+
+// 판정표에서 눈에 띄는 조건 두 개를 태그로 (미충족 → 확인 필요 → 일치 순)
+const tagOrder = { fail: 0, need: 1, pass: 2 }
+const tagWord = { pass: '일치', need: '확인', fail: '미충족' }
+function conditionTags(rows) {
+  return [...rows]
+    .sort((a, b) => tagOrder[a.status] - tagOrder[b.status])
+    .slice(0, 2)
+    .map((row) => ({
+      key: row.label + row.status,
+      tone: row.label === '원문 세부 요건' ? 'plain' : row.status,
+      text:
+        row.label === '원문 세부 요건'
+          ? '원문 조건 확인'
+          : row.label + ' ' + tagWord[row.status],
+    }))
 }
 
 export default function BenefitCard({
@@ -38,67 +65,65 @@ export default function BenefitCard({
   onPlan,
   onDetail,
 }) {
-  const { verdict } = judge(item, profile)
+  const { verdict, rows } = judge(item, profile)
   const stale = usesPreviousData(item, mode)
-  const [poster, illustration] = posters[item.visual] ?? posters.career
+  const [icon, tint] = visuals[item.visual] ?? visuals.home
+  const due = deadline(item)
+  const tags = conditionTags(rows)
+  const meta = [
+    item.agency,
+    item.source ? item.sourceName : '예시 공고',
+  ].filter(Boolean)
 
   return (
-    <article className="benefit-card">
-      <div className="poster">
-        <img
-          src={poster}
-          alt={illustration + ' 일러스트'}
-          style={{
-            width: '100%',
-            height: '100%',
-            display: 'block',
-            objectFit: 'contain',
-          }}
-        />
-        <span className="poster-tag">{item.category}</span>
-        <button
-          type="button"
-          className="save-btn"
-          data-save={item.id}
-          aria-pressed={saved}
-          aria-label={item.name + (saved ? ' 저장 해제' : ' 저장')}
-          onClick={() => onSave(item.id)}
-        >
-          <Icon name="heart" />
-        </button>
-      </div>
-      <div className="benefit-info">
-        <div className="benefit-meta">
-          <StatusBadge verdict={verdict} />
-          <span>{item.source ? item.sourceName : '예시 공고'}</span>
-        </div>
-        <h3>{item.name}</h3>
-        <p>{item.description}</p>
-        <div className="benefit-value">
-          {item.value}
-          {!item.source && <small>예시</small>}
-        </div>
-        <div className="card-deadline">
-          <span>
-            <strong>
-              {item.due ? 'D-' + dayCount(item.due) : '일정 확인 필요'}
-            </strong>{' '}
-            {item.due ? dateLabel(item.due) + ' 마감' : '공고별 확인'}
-          </span>
-          <span>{item.kind === 'business' ? '사업자' : '개인'} 지원</span>
-        </div>
-        <div className="card-buttons">
+    <article className={'benefit-card verdict-' + verdict}>
+      <span className={'bc-icon ' + tint} aria-hidden="true">
+        <Icon name={icon} />
+      </span>
+      <div className="bc-main">
+        <p className="bc-meta">{meta.join(' · ')}</p>
+        <h3>
           <button
             type="button"
-            className="detail-button"
+            className="bc-title"
             data-detail={item.id}
             onClick={() => onDetail(item.id)}
           >
-            조건·서류 보기
+            {item.name}
+          </button>
+        </h3>
+        <div className="bc-tags">
+          <StatusBadge verdict={verdict} />
+          {tags.map((tag) => (
+            <span key={tag.key} className={'bc-tag ' + tag.tone}>
+              {tag.text}
+            </span>
+          ))}
+          <span className="bc-tag plain">{item.category}</span>
+          {stale && <span className="bc-tag stale">이전 수집 자료</span>}
+        </div>
+      </div>
+      <div className="bc-side">
+        <span
+          className={'bc-due ' + due.tone}
+          title={item.due ? dateLabel(item.due) + ' 마감' : undefined}
+        >
+          {due.text}
+        </span>
+        <div className="bc-actions">
+          <button
+            type="button"
+            className="bc-act"
+            data-save={item.id}
+            aria-pressed={saved}
+            aria-label={item.name + (saved ? ' 저장 해제' : ' 저장')}
+            onClick={() => onSave(item.id)}
+          >
+            <Icon name="heart" />
           </button>
           <button
             type="button"
-            className="plan-button"
+            className="bc-act"
             data-plan={item.id}
             aria-pressed={planned}
             aria-label={
@@ -108,13 +133,6 @@ export default function BenefitCard({
           >
             <Icon name={planned ? 'check' : 'calendar'} />
           </button>
-        </div>
-        <div className={stale ? 'card-stamp stale' : 'card-stamp'}>
-          {item.source
-            ? '수집 · ' + formatStamp(item.dataAsOf)
-            : stale
-              ? '이전 자료 예시 · 12.09 03:10'
-              : '수집 예시 · 12.10 03:00'}
         </div>
       </div>
     </article>
