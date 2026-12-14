@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { byId, judge } from '../benefits/benefitsData.js'
+import { findBenefit, judge } from '../benefits/benefitsData.js'
 import { initialProfile } from '../profile/profileData.js'
 import {
   consultationSamples,
@@ -87,7 +87,7 @@ export function useConsultation({
     timer.current = window.setTimeout(() => {
       timer.current = null
       const results = consultationSamples[intent].candidateIds.map((id) => {
-        const item = byId[id]
+        const item = findBenefit(id)
         return {
           id,
           title: item.name,

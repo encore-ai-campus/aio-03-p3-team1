@@ -1,7 +1,11 @@
 const demoDate = Date.parse('2026-12-10T00:00:00Z')
 const dayMilliseconds = 86_400_000
 
-export const benefits = [
+// 남은 날짜 계산 기준일. 예시 공고는 시연 기준일(12/10), 실제 공고는 오늘.
+let baseDate = demoDate
+
+// 예시 공고. 백엔드 공고 API(GET /api/v1/notices)가 없거나 실패하면 이 목록을 쓴다.
+export const demoBenefits = [
   {
     id: 'p1',
     kind: 'personal',
@@ -140,9 +144,34 @@ export const benefits = [
   },
 ]
 
-export const byId = Object.fromEntries(
+// 화면이 읽는 공고 목록. ES 모듈의 live binding이라 setBenefits로 바꾸면
+// 이 값을 import한 모든 화면이 다음 렌더링부터 새 목록을 읽는다.
+export let benefits = demoBenefits
+export let byId = Object.fromEntries(
   benefits.map((benefit) => [benefit.id, benefit]),
 )
+
+const demoById = Object.fromEntries(
+  demoBenefits.map((benefit) => [benefit.id, benefit]),
+)
+
+// id로 공고 찾기. 실제 공고에 없으면 예시 공고에서 찾는다.
+// (예시 상담 대본·예전에 저장한 예시 공고가 깨지지 않게)
+export function findBenefit(id) {
+  return byId[id] ?? demoById[id]
+}
+
+// 실제 공고로 교체 (useNotices에서 호출). source: 'api' | 'demo'
+export function setBenefits(list, source = 'api') {
+  benefits = list
+  byId = Object.fromEntries(list.map((benefit) => [benefit.id, benefit]))
+  if (source === 'api') {
+    const today = new Date()
+    baseDate = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+  } else {
+    baseDate = demoDate
+  }
+}
 
 const valueLabels = {
   job: { seeking: '구직 중', working: '재직 중', student: '학생' },
@@ -190,6 +219,24 @@ export function valueText(field, value) {
   )
 }
 
+// 수집 시각(ISO) → '2026.12.13 12:49' (한국 시간)
+export function formatStamp(iso) {
+  if (!iso) return '확인 필요'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '확인 필요'
+  const parts = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date)
+  const get = (type) => parts.find((part) => part.type === type)?.value
+  return `${get('year')}.${get('month')}.${get('day')} ${get('hour')}:${get('minute')}`
+}
+
 export function dateLabel(due) {
   if (!due) return '일정 확인 필요'
   const [, month, day] = due.split('-')
@@ -198,7 +245,7 @@ export function dateLabel(due) {
 
 export function dayCount(due) {
   return due
-    ? Math.round((Date.parse(due + 'T00:00:00Z') - demoDate) / dayMilliseconds)
+    ? Math.round((Date.parse(due + 'T00:00:00Z') - baseDate) / dayMilliseconds)
     : 9999
 }
 
@@ -245,7 +292,7 @@ export function judge(item, profile) {
       return {
         label: '원문 세부 요건',
         condition: '공고별 세부 조건 확인',
-        value: '아직 연결되지 않음',
+        value: item.source ? '공고 원문에서 확인' : '아직 연결되지 않음',
         status: 'need',
       }
     }

@@ -1,6 +1,11 @@
 import Icon from '../../shared/Icon.jsx'
 import { StatusBadge } from '../benefits/BenefitCard.jsx'
-import { byId, dateLabel, dayCount, judge } from '../benefits/benefitsData.js'
+import {
+  dateLabel,
+  dayCount,
+  findBenefit,
+  judge,
+} from '../benefits/benefitsData.js'
 import { downloadCalendar } from './calendar.js'
 
 function EmptyList({ title, text, onExplore }) {
@@ -61,7 +66,7 @@ export function PlanPage({
   onToast,
 }) {
   const items = savedData.scheduled
-    .map((id) => byId[id])
+    .map((id) => findBenefit(id))
     .filter(Boolean)
     .sort((first, second) => dayCount(first.due) - dayCount(second.due))
 

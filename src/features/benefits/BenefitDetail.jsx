@@ -1,6 +1,6 @@
 import Icon from '../../shared/Icon.jsx'
 import { StatusBadge } from './BenefitCard.jsx'
-import { judge, usesPreviousData } from './benefitsData.js'
+import { formatStamp, judge, usesPreviousData } from './benefitsData.js'
 
 const verdictSummary = {
   pass: '확인한 기본 조건이 일치해요.',
@@ -31,23 +31,28 @@ export default function BenefitDetail({
   const stale = usesPreviousData(item, mode)
   const due = item.due?.replaceAll('-', '.')
   const checkedCount = item.docs.filter((_, index) => checked[index]).length
+  const real = Boolean(item.source)
 
   return (
     <>
-      <p className="dialog-label">{item.category} · 화면 시연용 공고</p>
+      <p className="dialog-label">
+        {item.category} · {real ? item.sourceName + ' 공고' : '화면 시연용 공고'}
+      </p>
       <StatusBadge verdict={verdict} />
       <h2 className="detail-title" id="detailTitle">
         {item.name}
       </h2>
       <div className="detail-value">
         {item.value}
-        <small>예시 금액·내용</small>
+        {!real && <small>예시 금액·내용</small>}
       </div>
       <div className="detail-info">
         <strong>{verdictSummary[verdict]}</strong>
         {verdict === 'need'
           ? '모르는 정보와 원문 확인이 필요한 내용은 임의로 확정하지 않아요.'
-          : '아래 내용은 예시 규칙과의 대조 결과이며 실제 선정·지급을 보장하지 않습니다.'}
+          : real
+            ? '아래 내용은 입력한 조건과 공고 조건의 대조 결과이며, 실제 선정은 기관 심사로 결정돼요.'
+            : '아래 내용은 예시 규칙과의 대조 결과이며 실제 선정·지급을 보장하지 않습니다.'}
       </div>
       <section className="detail-section">
         <h3>내 조건과 하나씩 대조</h3>
@@ -85,8 +90,27 @@ export default function BenefitDetail({
         </button>
       </section>
       <section className="detail-section">
-        <h3>{business ? '공고 항목 예시' : '지원 안내 예시'}</h3>
-        {business ? (
+        <h3>{real ? '공고 정보' : business ? '공고 항목 예시' : '지원 안내 예시'}</h3>
+        {real ? (
+          <>
+            <div className="detail-fields">
+              <span>공고명</span>
+              <strong>{item.name}</strong>
+              <span>대상</span>
+              <strong>{item.target || '원문 확인'}</strong>
+              <span>소관기관</span>
+              <strong>{item.agency || '원문 확인'}</strong>
+              <span>신청기간</span>
+              <strong>{item.deadlineText || due || '원문 확인'}</strong>
+            </div>
+            {item.summary && (
+              <blockquote className="detail-quote">
+                {item.summary}
+                <small>공고 원문 · 출처: {item.sourceName}</small>
+              </blockquote>
+            )}
+          </>
+        ) : business ? (
           <>
             <div className="detail-fields">
               <span>공고명</span>
@@ -126,7 +150,9 @@ export default function BenefitDetail({
           ))}
         </div>
         <p className="progress-copy" style={{ marginTop: 10 }}>
-          {checkedCount} / {item.docs.length}개 준비 · 예시 체크리스트
+          {item.docs.length
+            ? `${checkedCount} / ${item.docs.length}개 준비${real ? '' : ' · 예시 체크리스트'}`
+            : '필요한 서류는 공고 원문에서 확인해 주세요.'}
         </p>
       </section>
       <div className="detail-actions">
@@ -151,6 +177,20 @@ export default function BenefitDetail({
         </button>
       </div>
       <div className="detail-source">
+        {real ? (
+          <>
+            <p>
+              자료 수집: {formatStamp(item.dataAsOf)} · 마감일:{' '}
+              {due || item.deadlineText || '원문 확인 필요'}
+            </p>
+            {item.url && (
+              <a href={item.url} target="_blank" rel="noopener noreferrer">
+                {item.sourceName} 공고 원문 보기
+              </a>
+            )}
+          </>
+        ) : (
+          <>
         <p>
           자료 수집 예시:{' '}
           {stale
@@ -168,6 +208,8 @@ export default function BenefitDetail({
         >
           {business ? '기업마당' : '정부24'} 기관 홈 보기
         </a>
+          </>
+        )}
       </div>
     </>
   )
