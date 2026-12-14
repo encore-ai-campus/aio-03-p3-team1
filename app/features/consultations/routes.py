@@ -1,11 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 
 from app.core.errors import ErrorEnvelope
 from app.features.auth.supabase import current_user
-from app.features.consultations.schemas import ConsultationRequest, ConsultationResponse, ConsultationTrace
+from app.features.consultations.conditions import prepare_conditions
+from app.features.consultations.schemas import ConditionDraft, ConsultationRequest, ConsultationResponse, ConsultationTrace
 
 
 router = APIRouter(
@@ -24,9 +25,18 @@ router = APIRouter(
 def create_consultation(
     payload: ConsultationRequest,
     request: Request,
+    response: Response,
     user_id: Annotated[UUID, Depends(current_user)],
 ):
-    return request.app.state.consultations.submit(user_id, payload)
+    result = request.app.state.consultations.submit(user_id, payload)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.post("/conditions/extract", response_model=ConditionDraft, dependencies=[Depends(current_user)])
+def extract_conditions(payload: ConsultationRequest, response: Response) -> ConditionDraft:
+    response.headers["Cache-Control"] = "no-store"
+    return prepare_conditions(payload.question, payload.confirmed_conditions)
 
 
 @router.get(
@@ -37,6 +47,9 @@ def create_consultation(
 def consultation_trace(
     request_id: UUID,
     request: Request,
+    response: Response,
     user_id: Annotated[UUID, Depends(current_user)],
 ):
-    return request.app.state.consultations.trace(request_id, user_id)
+    result = request.app.state.consultations.trace(request_id, user_id)
+    response.headers["Cache-Control"] = "no-store"
+    return result

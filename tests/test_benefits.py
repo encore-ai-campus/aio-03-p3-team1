@@ -1,0 +1,211 @@
+import asyncio
+from contextlib import contextmanager
+from datetime import date, datetime, timezone
+from types import SimpleNamespace
+from unittest import TestCase
+from uuid import UUID
+
+import httpx
+from fastapi import FastAPI
+
+from app.core.errors import register_error_handlers
+from app.features.benefits import matching
+from app.features.benefits.matching import assess_conditions
+from app.features.benefits.repository import PostgresBenefitCatalog
+from app.features.benefits.routes import router
+from app.features.benefits.schemas import make_benefit_id
+from app.features.consultations.schemas import ConfirmedConditions, PersonalConditions
+
+
+VERSION_ID = UUID("10000000-0000-4000-8000-000000000001")
+FAILED_ID = UUID("10000000-0000-4000-8000-000000000002")
+USER_ID = UUID("10000000-0000-4000-8000-000000000003")
+PUBLISHED_AT = datetime(2026, 12, 14, tzinfo=timezone.utc)
+EXTERNAL_ID = "생활/지원-3"
+NOTICE = {
+    "source": "gov24",
+    "external_id": EXTERNAL_ID,
+    "title": "청년 생활 지원",
+    "source_url": "https://www.gov.kr/benefits/3",
+    "summary": "생활비 지원",
+    "target": "청년",
+    "category": "생활",
+    "region": "서울",
+    "agency": "서울시",
+    "application_period": "12월 한 달",
+    "application_deadline": date(2026, 12, 31),
+    "source_updated_at": PUBLISHED_AT,
+    "documents": [{"id": "proof", "title": "소득 증빙"}],
+    "is_closed": False,
+    "criteria": {"age_years": {"min": 19, "max": 29}},
+}
+
+
+class Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self):
+        return self.rows
+
+
+class StubDatabase:
+    def __init__(self, snapshots, notices, imported=None):
+        self.snapshots = snapshots
+        self.notices = notices
+        self.imported = imported
+
+    @contextmanager
+    def connection(self):
+        yield self
+
+    def execute(self, sql, params=None):
+        if sql.startswith("set transaction"):
+            return Rows([])
+        if "left join lateral" in sql:
+            requested_sources = params[0]
+            return Rows([row for row in self.snapshots if row["source"] in requested_sources])
+        if "to_regclass" in sql:
+            return Rows([{"table_exists": self.imported is not None}])
+        if "max(imported.data_as_of)" in sql:
+            return Rows([{"source": row["source"], "published_at": row["published_at"]} for row in self.imported])
+        rows = self.imported if "public.notice as imported" in sql else self.notices
+        if "count(*)" in sql:
+            return Rows([{"source": "gov24", "count": len(rows)}])
+        return Rows(rows)
+
+
+def snapshot(source, *, published=False, failed=False):
+    return {
+        "source": source,
+        "dataset_version_id": VERSION_ID if published else None,
+        "published_at": PUBLISHED_AT if published else None,
+        "latest_run_id": FAILED_ID if failed else VERSION_ID if published else None,
+        "latest_status": "failed" if failed else "succeeded" if published else None,
+        "error_code": "FETCH_FAILED" if failed else None,
+    }
+
+
+class BenefitsTests(TestCase):
+    def test_known_failure_takes_precedence_over_missing_values(self):
+        conditions = ConfirmedConditions(personal=PersonalConditions(age_years=30))
+        verdict, checks = assess_conditions(
+            "gov24", {"age_years": {"max": 29}, "residence": "서울"}, conditions
+        )
+        self.assertEqual(verdict, "not_match")
+        self.assertEqual({check.field: check.status for check in checks}, {
+            "age_years": "not_match", "residence": "needs_review",
+        })
+
+    def test_unstructured_criteria_do_not_claim_eligibility(self):
+        conditions = ConfirmedConditions(personal=PersonalConditions(age_years=29))
+        for criteria in ({}, {"age_years": {"minn": 19}}, {"other": True}):
+            with self.subTest(criteria=criteria):
+                verdict, checks = assess_conditions("gov24", criteria, conditions)
+                self.assertEqual(verdict, "needs_review")
+                self.assertTrue(checks)
+
+    def test_location_checks_resolve_municipality_aliases_without_guessing_ambiguous_regions(self):
+        cases = [
+            ("서울특별시 관악구", "서울", "match"),
+            ("서울 관악구", "서울특별시 관악구", "match"),
+            ("서울특별시", "서울 관악구", "needs_review"),
+            ("서울 마포구", "서울특별시 관악구", "not_match"),
+            ("광주", "광주광역시", "needs_review"),
+            ("중구", "중구", "needs_review"),
+            ("경기도 광주시", "광주광역시", "not_match"),
+        ]
+        for actual, criterion, expected in cases:
+            with self.subTest(actual=actual, criterion=criterion):
+                conditions = ConfirmedConditions(personal=PersonalConditions(residence=actual))
+                verdict, _ = assess_conditions("gov24", {"residence": criterion}, conditions)
+                self.assertEqual(verdict, expected)
+
+    def test_public_source_error_replaces_unstructured_upstream_text(self):
+        database = StubDatabase([{
+            **snapshot("gov24", published=True, failed=True), "error_code": "failed at internal host with credentials",
+        }, snapshot("bizinfo", failed=True)], [])
+        page = PostgresBenefitCatalog(database).search()
+        self.assertEqual(page.sources[0].error_code, "COLLECTION_FAILED")
+        self.assertEqual(page.sources[1].error_code, "FETCH_FAILED")
+
+    def test_location_ranking_uses_the_most_specific_known_locality(self):
+        conditions = ConfirmedConditions(personal=PersonalConditions(residence="서울특별시 관악구"))
+        self.assertEqual(matching.location_rank_token("gov24", conditions), "관악구")
+        self.assertIsNone(matching.location_rank_token("bizinfo", conditions))
+        ambiguous = ConfirmedConditions(personal=PersonalConditions(residence="광주"))
+        self.assertIsNone(matching.location_rank_token("gov24", ambiguous))
+
+    def test_public_search_distinguishes_empty_previous_and_unavailable(self):
+        database = StubDatabase([snapshot("gov24", published=True, failed=True), snapshot("bizinfo")], [])
+        page = PostgresBenefitCatalog(database).search()
+        self.assertEqual(page.total, 0)
+        self.assertEqual([(source.source, source.search_status, source.freshness) for source in page.sources], [
+            ("gov24", "empty", "previous"), ("bizinfo", "unavailable", "unavailable"),
+        ])
+        self.assertEqual(page.latest_source_runs, {"gov24": FAILED_ID})
+
+    def test_detail_uses_a_stable_url_safe_id_and_has_document_data(self):
+        database = StubDatabase([snapshot("gov24", published=True)], [{
+            **NOTICE, "archived": False, "published_at": PUBLISHED_AT,
+        }])
+        catalog = PostgresBenefitCatalog(database)
+        benefit_id = make_benefit_id("gov24", EXTERNAL_ID)
+        self.assertRegex(benefit_id, r"^[a-z0-9]+\.[A-Za-z0-9_-]+$")
+        self.assertNotEqual(benefit_id, make_benefit_id("bizinfo", EXTERNAL_ID))
+        detail = catalog.get(benefit_id)
+        self.assertEqual(detail.benefit_id, benefit_id)
+        self.assertEqual(detail.external_id, EXTERNAL_ID)
+        self.assertEqual(detail.documents[0].title, "소득 증빙")
+        self.assertIsNone(catalog.get("gov24.invalid.id"))
+
+    def test_imported_notices_are_available_before_first_versioned_collection(self):
+        imported = [{
+            **NOTICE, "published_at": PUBLISHED_AT, "source_url": "https://plus.gov.kr/benefits/3",
+            "criteria": [{"raw_text": "기관 공고 참고"}], "agency_type": "지방자치단체",
+            "apply_method": "온라인 신청", "deadline_type": "period",
+        }]
+        catalog = PostgresBenefitCatalog(StubDatabase([snapshot("gov24"), snapshot("bizinfo")], [], imported))
+        page = catalog.search(source="gov24")
+        self.assertEqual(page.total, 1)
+        source = page.sources[0]
+        self.assertEqual((source.search_status, source.freshness, source.collected_at), ("ok", "latest_verified", PUBLISHED_AT))
+        self.assertIsNone(source.dataset_version_id)
+        self.assertEqual(page.latest_source_runs, {})
+        item = catalog.get(page.items[0].benefit_id)
+        self.assertEqual(item.apply_method, "온라인 신청")
+        self.assertEqual(item.verdict, "needs_review")
+        self.assertEqual(catalog.search(source="gov24", sort="match", verdict="match").total, 0)
+        self.assertEqual(catalog.search(source="gov24", verdict="needs_review").total, 1)
+
+    def test_api_loads_conditions_only_for_authenticated_requests(self):
+        database = StubDatabase([snapshot("gov24", published=True)], [NOTICE])
+        app = FastAPI()
+        register_error_handlers(app)
+        app.state.benefits = PostgresBenefitCatalog(database)
+        app.state.authenticator = lambda token: {"owner": USER_ID}[token]
+
+        def get_conditions(user_id):
+            self.assertEqual(user_id, USER_ID)
+            return ConfirmedConditions(personal=PersonalConditions(age_years=29))
+
+        app.state.user_state = SimpleNamespace(get_conditions=get_conditions)
+        app.include_router(router)
+
+        async def read():
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                guest = await client.get("/api/v1/benefits?kind=personal")
+                owner = await client.get("/api/v1/benefits?kind=personal&verdict=match&sort=match", headers={
+                    "Authorization": "Bearer owner",
+                })
+                return guest, owner
+
+        guest, owner = asyncio.run(read())
+        self.assertEqual(guest.status_code, 200)
+        self.assertEqual(guest.json()["items"][0]["verdict"], "needs_review")
+        self.assertEqual(owner.status_code, 200)
+        self.assertEqual(owner.json()["items"][0]["verdict"], "match")
+        self.assertNotIn("latest_source_runs", owner.json())

@@ -1,0 +1,74 @@
+from base64 import urlsafe_b64decode, urlsafe_b64encode
+from datetime import date
+from typing import Literal, cast
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from app.features.consultations.schemas import ConditionCheck, Freshness, Source, SourceResult, UtcDatetime, Verdict
+
+
+BenefitKind = Literal["personal", "business"]
+BenefitSort = Literal["deadline", "name", "match"]
+SOURCE_BY_KIND: dict[BenefitKind, Source] = {"personal": "gov24", "business": "bizinfo"}
+KIND_BY_SOURCE: dict[Source, BenefitKind] = {source: kind for kind, source in SOURCE_BY_KIND.items()}
+
+
+def make_benefit_id(source: Source, external_id: str) -> str:
+    encoded_id = urlsafe_b64encode(external_id.encode()).decode().rstrip("=")
+    return f"{source}.{encoded_id}"
+
+
+def parse_benefit_id(benefit_id: str) -> tuple[Source, str] | None:
+    source, _, encoded_id = benefit_id.partition(".")
+    if source not in KIND_BY_SOURCE or not encoded_id or len(benefit_id) > 1024:
+        return None
+    try:
+        external_id = urlsafe_b64decode(encoded_id + "=" * (-len(encoded_id) % 4)).decode()
+    except ValueError:
+        return None
+    typed_source = cast(Source, source)
+    if not external_id or "\x00" in external_id or make_benefit_id(typed_source, external_id) != benefit_id:
+        return None
+    return typed_source, external_id
+
+
+class BenefitDocument(BaseModel):
+    id: str
+    title: str
+
+
+class BenefitItem(BaseModel):
+    benefit_id: str
+    source: Source
+    kind: BenefitKind
+    external_id: str
+    title: str
+    source_url: str
+    agency: str | None = None
+    agency_type: str | None = None
+    summary: str | None = None
+    target: str | None = None
+    category: str | None = None
+    region: str | None = None
+    application_period: str | None = None
+    apply_method: str | None = None
+    deadline_type: str | None = None
+    application_deadline: date | None = None
+    source_updated_at: UtcDatetime | None = None
+    collected_at: UtcDatetime
+    freshness: Freshness
+    is_closed: bool
+    archived: bool = False
+    documents: list[BenefitDocument] = Field(default_factory=list)
+    verdict: Verdict
+    checks: list[ConditionCheck]
+
+
+class BenefitPage(BaseModel):
+    items: list[BenefitItem]
+    sources: list[SourceResult]
+    total: int
+    page: int
+    page_size: int
+    latest_source_runs: dict[Source, UUID] = Field(default_factory=dict, exclude=True)

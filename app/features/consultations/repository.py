@@ -17,7 +17,7 @@ class ConsultationRepository(Protocol):
 
 def trace_summary(summary: dict) -> dict:
     result = {}
-    for key in ("candidate_count", "match_count", "not_match_count", "needs_review_count"):
+    for key in ("candidate_count", "match_count", "not_match_count", "needs_review_count", "attempt_count"):
         value = summary.get(key)
         if type(value) is int and value >= 0:
             result[key] = value
@@ -25,8 +25,18 @@ def trace_summary(summary: dict) -> dict:
         value = summary.get(key)
         if isinstance(value, list) and all(isinstance(item, str) for item in value):
             result[key] = value
-    if isinstance(summary.get("fallback_used"), bool):
-        result["fallback_used"] = summary["fallback_used"]
+    for key in ("fallback_used", "recovered"):
+        if isinstance(summary.get(key), bool):
+            result[key] = summary[key]
+    if summary.get("agent") in ("gov24", "bizinfo"):
+        result["agent"] = summary["agent"]
+    if summary.get("planning_mode") in ("model", "rules", "fallback"):
+        result["planning_mode"] = summary["planning_mode"]
+    if summary.get("retry_error_code") == "DATABASE_UNAVAILABLE":
+        result["retry_error_code"] = summary["retry_error_code"]
+    agents = summary.get("agents")
+    if isinstance(agents, list) and all(agent in ("gov24", "bizinfo") for agent in agents):
+        result["agents"] = agents
     return result
 
 
@@ -71,15 +81,15 @@ class PostgresConsultationRepository:
                 insert into public.consultation_sources (
                     consultation_id, source, dataset_version_id,
                     latest_completed_source_run_id, search_status, freshness,
-                    candidate_count, error_code
-                ) values (%s, %s, %s, %s, %s, %s, %s, %s)
+                    candidate_count, error_code, collected_at
+                ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 [
                     (
                         result.request_id, source.source, source.dataset_version_id,
                         execution.latest_source_runs.get(source.source),
                         source.search_status, source.freshness,
-                        source.candidate_count, source.error_code,
+                        source.candidate_count, source.error_code, source.collected_at,
                     )
                     for source in result.sources
                 ],
@@ -124,7 +134,7 @@ class PostgresConsultationRepository:
             sources = conn.execute(
                 """
                 select searches.source, searches.search_status, searches.candidate_count,
-                       searches.dataset_version_id, version.published_at as collected_at,
+                       searches.dataset_version_id, coalesce(searches.collected_at, version.published_at) as collected_at,
                        searches.freshness, searches.error_code
                   from public.consultation_sources as searches
                   left join public.collection_source_runs as version

@@ -1,6 +1,6 @@
 # 혜택지킴이 AI 백엔드
 
-FastAPI 기반의 1차 API 골격입니다. Supabase Auth 토큰 검증, 상담 요청과 로그의 저장·조회 경계, PostgreSQL 준비 상태 확인, 초기 마이그레이션을 제공합니다.
+FastAPI와 Supabase를 사용합니다. 공고 탐색·상세 조회, 사용자별 조건과 신청 준비 상태, LangGraph 상담, 운영 조회 API를 제공합니다.
 
 ## 실행
 
@@ -22,8 +22,10 @@ API 문서는 실행 후 `http://127.0.0.1:8000/docs`에서 확인합니다. 환
 | `SUPABASE_URL` | Supabase 프로젝트 URL |
 | `SUPABASE_PUBLISHABLE_KEY` | Supabase Auth 확인에 사용할 publishable 키. 클라이언트 액세스 토큰은 API 요청으로 전달 |
 | `CORS_ORIGINS` | 허용할 프런트엔드 주소의 JSON 배열 |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | 담당 에이전트의 검색어 제안과 상담 답변 요약에 사용할 선택 설정 |
+| `ADMIN_USER_IDS` | 운영 API를 허용할 Supabase 사용자 UUID의 JSON 배열. 기본값은 빈 배열 |
 
-`supabase/migrations/20261211000000_initial_schema.sql`은 개발용 Supabase 프로젝트에 초기 테이블을 만드는 마이그레이션입니다. 적용 후 API가 사용하는 DB 역할에 조회·기록 권한을 부여합니다. 브라우저 역할인 `anon`, `authenticated`에서는 해당 테이블로 직접 접근하지 않습니다. 운영 환경의 키와 접속 문자열은 저장소 밖에 보관합니다.
+`supabase/migrations/`의 파일을 순서대로 적용합니다. API 서버는 해당 테이블의 소유자 또는 필요한 테이블 권한과 RLS 우회 권한이 있는 서버 전용 DB 역할로 접속합니다. 공고를 별도로 적재하는 팀은 이 역할에 `public.notice` 읽기 권한을 부여합니다. DB 접속 문자열과 키는 저장소 밖에 보관합니다.
 
 ## 폴더 구조
 
@@ -32,11 +34,14 @@ app/
   main.py                     # FastAPI 생성, CORS, 라우터 등록
   core/                       # 환경 설정, PostgreSQL 연결, 공통 오류
   features/
+    admin/                    # 관리자용 요약·실행 이력·상태
     auth/                     # Supabase 회원가입, 로그인, 토큰 갱신, 로그아웃, 프로필
+    benefits/                 # 공고 목록·상세와 조건 대조
     collection/               # 공공 API 응답 샘플 수동 확인
-    consultations/            # 상담 계약, 실행 연결점, 저장·조회
+    consultations/            # LangGraph 상담 실행과 기록
     health/                   # 배포 준비 상태
-supabase/migrations/          # 공고·수집·상담 테이블 7개
+    user_state/               # 내 조건, 저장, 신청 일정, 서류 체크
+supabase/migrations/          # 공고·수집·상담·사용자 상태
 tests/                        # API 계약과 접근 권한 시험
 ```
 
@@ -49,11 +54,37 @@ tests/                        # API 계약과 접근 권한 시험
 | `POST /api/v1/auth/signup` | `email`, 8자 이상 `password`, 선택값 `display_name`으로 가입을 요청합니다. |
 | `POST /api/v1/auth/refresh` | JSON의 `refresh_token`으로 액세스 토큰과 리프레시 토큰을 다시 발급합니다. |
 | `POST /api/v1/auth/logout` | `Authorization: Bearer <access_token>`으로 현재 세션의 리프레시 토큰을 폐기하고 `204`를 반환합니다. |
-| `POST /api/v1/consultations` | 로그인과 입력을 검증하고 상담 요청을 생성합니다. `ConsultationRunner`를 연결하면 계약에 맞는 응답과 실행 로그를 저장합니다. 기본 앱에서는 상담 로직이 연결되기 전까지 `503 CONSULTATION_UNAVAILABLE`을 반환합니다. |
+| `GET /api/v1/benefits` | `kind=personal\|business`, `q`, `category`, `sort=deadline\|name\|match`, `verdict`, `page`, `page_size`로 공고를 탐색합니다. 로그인 토큰이 있으면 저장한 조건을 적용합니다. |
+| `GET /api/v1/benefits/{benefit_id}` | 공고 상세, 원문 링크, 공고 기준일, 확인 가능한 준비 서류를 조회합니다. |
+| `GET /api/v1/me/conditions`, `PATCH /api/v1/me/conditions` | 내 개인·사업장 조건을 조회하거나 수정합니다. 요청에서 생략한 필드는 유지되고 `null`을 보내면 해당 값이 지워집니다. |
+| `GET /api/v1/me/benefits` | 내 혜택 상태를 조회합니다. 선택 쿼리 `saved`, `planned`로 필터링할 수 있습니다. |
+| `PATCH /api/v1/me/benefits/{benefit_id}` | `saved`, `planned`, `document_checks` 중 보낸 값만 변경합니다. 예시 `{"planned":true,"document_checks":{"document-id":true}}`. |
+| `POST /api/v1/consultations/conditions/extract` | 로그인 후 `question`과 선택값 `confirmed_conditions`를 보내면 사용자가 확인할 조건 초안과 누락 항목을 반환합니다. |
+| `POST /api/v1/consultations` | `question`과 사용자가 확인한 `confirmed_conditions`로 LangGraph를 실행합니다. 공고 후보, 판단 근거, 답변과 출처 상태를 반환하고 실행 기록을 저장합니다. |
 | `GET /api/v1/consultations/{request_id}/trace` | 로그인한 사용자가 소유한 요청의 기록을 조회합니다. |
-| `GET /health/ready` | PostgreSQL에서 상담 테이블을 읽을 수 있으면 `200 ready`를 반환합니다. |
+| `GET /api/v1/admin/overview`, `GET /api/v1/admin/runs`, `GET /api/v1/admin/runs/{run_id}`, `GET /api/v1/admin/system` | 허용된 관리자가 실행 건수, 수집·상담 이력, 서버 및 기록된 출처 상태를 읽습니다. |
+| `GET /health/ready` | 현재 버전이 사용하는 공고·상담·사용자 상태 테이블과 필드를 읽을 수 있으면 `200 ready`를 반환합니다. |
 
-LangGraph 실행기는 `ConsultationRunner`에 연결합니다. OpenAI 답변 생성과 DB에 공고를 적재하는 수집 작업은 후속 구현입니다.
+### 상담 에이전트 협업
+
+| 역할 | 받는 정보와 맡은 일 |
+| --- | --- |
+| 슈퍼바이저 `PLAN` | 질문과 확인된 조건으로 정부24 개인 혜택 담당을 배정합니다. 사업자 조건이나 사업 관련 질문이면 기업마당 담당도 배정합니다. |
+| 개인 혜택 에이전트 `PERSONAL` | 주제와 개인 조건만 받아 독립 서브그래프에서 검색어를 정하고 정부24 공고 조회 도구를 실행합니다. |
+| 사업자 지원 에이전트 `BUSINESS` | 주제와 사업장 조건만 받아 독립 서브그래프에서 검색어를 정하고 기업마당 공고 조회 도구를 실행합니다. |
+| 결과 검증·답변 `VERIFY → RESPONSE` | 담당자가 돌려준 공고, 출처 상태, 조건 대조 결과를 모아 답변과 실행 기록을 만듭니다. |
+
+각 에이전트는 DB 연결 오류가 발생하면 자기 출처를 최대 한 번 재조회합니다. 재조회로 최신 자료를 정상 확인한 경우에만 복구 성공으로 기록합니다. 결과가 0건인 정상 조회도 검증에 포함합니다. 이전 자료 사용은 별도로 표시합니다. 실행 기록에는 담당자, 검색 계획 방식, 조회 횟수, 복구 여부가 포함됩니다.
+
+OpenAI를 설정하면 담당 에이전트별로 주제만 보내 검색어를 제안받습니다. 답변 요약에는 공고 제목·마감일과 판단 상태를 사용합니다. 모델 설정이 없거나 호출이 실패하면 규칙으로 검색어를 정하거나 조회 결과로 기본 답변을 만듭니다.
+
+## 적재된 공고 연결
+
+조회 API는 출처별 발행 스냅샷이 있으면 `public.notices`를 읽습니다. 해당 출처에 발행 스냅샷이 없으면 팀에서 적재한 `public.notice`를 읽습니다. 이 테이블의 계약은 `(source, source_id)` 공고 식별자, 공고명과 원문 URL, `data_as_of` 기준일입니다. 출처 값은 `gov24`와 `bizinfo`를 사용합니다.
+
+응답의 `benefit_id`는 출처와 원본 ID로 생성됩니다. 프런트에서 저장한 혜택, 상담 후보, 상세 조회에 같은 ID를 사용합니다. 원문에만 있는 조건이나 별도 서류 목록이 확인되지 않은 항목은 공고 원문에서 확인할 수 있습니다.
+
+## 인증 흐름
 
 로그인 응답은 `access_token`, `refresh_token`, `token_type`, `expires_in`, `user`를 반환합니다. 프로필과 상담 요청에는 액세스 토큰을 보냅니다. 로그인에는 기존 Supabase Auth 계정을 사용하고, 프로필 이름은 Supabase 사용자 메타데이터의 `full_name` 또는 `name`을 읽습니다.
 
@@ -76,7 +107,7 @@ uv run --locked python -X utf8 -m app.features.collection.sample_apis bizinfo
 uv run --locked python -X utf8 -m app.features.collection.sample_apis all --limit 2
 ```
 
-출처별로 첫 페이지만 읽고 원본 응답 JSON을 터미널에서 확인합니다. Supabase DB에는 쓰지 않습니다. 실제 적재 작업은 수집할 페이지와 필드를 정한 뒤 별도로 연결합니다.
+이 명령은 원본 응답의 첫 페이지만 출력합니다. 혜택 조회 API는 위의 PostgreSQL 테이블을 사용합니다.
 
 ## 테스트
 
@@ -84,4 +115,18 @@ uv run --locked python -X utf8 -m app.features.collection.sample_apis all --limi
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-테스트는 실제 Supabase 키 없이 모의 인증 응답과 메모리 저장소로 실행합니다.
+테스트는 실제 Supabase 및 OpenAI 키 없이 실행합니다.
+
+상담 그래프의 실행 순서와 단계별 상태, 소요 시간은 터미널에서 확인할 수 있습니다.
+
+```powershell
+uv run --locked python -X utf8 -m tests.trace_consultation --interactive
+uv run --locked python -X utf8 -m tests.trace_consultation
+uv run --locked python -X utf8 -m tests.trace_consultation "구직 혜택이 있나요?"
+uv run --locked python -X utf8 -m tests.trace_consultation --simulate recover
+uv run --locked python -X utf8 -m tests.trace_consultation --simulate fail
+```
+
+대화형 메뉴에서 질문, 공고 데이터, 장애, 답변 방식을 고르고 조건 초안을 확인합니다. 실행 중에는 단계별 기록이 출력되고, 마지막에는 상담 답변과 공고 후보를 볼 수 있습니다. OpenAI를 선택했고 `OPENAI_MODEL`이 비어 있으면 이번 실행에만 사용할 모델을 입력할 수 있습니다.
+
+기본 질문은 개인 혜택과 사업자 지원을 모두 조회하는 흐름을 실행합니다. `--simulate recover`는 정부24 조회의 첫 시도만 실패시키고, `--simulate fail`은 정부24의 두 시도를 모두 실패시킵니다. `--database`는 `DATABASE_URL`의 실제 공고를 읽고, `--model`은 설정된 OpenAI 모델을 사용합니다. 터미널 시험은 상담 기록을 저장하지 않습니다.

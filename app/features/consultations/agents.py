@@ -1,0 +1,135 @@
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal, TypedDict
+from uuid import UUID
+
+from langgraph.graph import END, START, StateGraph
+
+from app.core.database import DatabaseUnavailable
+from app.features.benefits.repository import PostgresBenefitCatalog
+from app.features.benefits.schemas import BenefitPage
+from app.features.consultations.schemas import Candidate, ConfirmedConditions, Source, SourceResult
+
+
+logger = logging.getLogger(__name__)
+SearchPlanner = Callable[[Source, str], str | None]
+PlanningMode = Literal["model", "rules", "fallback"]
+MAX_LOOKUP_ATTEMPTS = 2
+SEARCH_TERM = re.compile(r"[0-9A-Za-z가-힣][0-9A-Za-z가-힣 -]{0,59}")
+
+
+@dataclass(frozen=True)
+class AgentResult:
+    source: SourceResult
+    candidates: list[Candidate]
+    latest_source_runs: dict[Source, UUID]
+    attempt_count: int
+    planning_mode: PlanningMode
+    database_read: bool
+    recovered: bool = False
+
+
+class AgentState(TypedDict, total=False):
+    topic: str | None
+    conditions: ConfirmedConditions | None
+    query: str | None
+    planning_mode: PlanningMode
+    attempt_count: int
+    page: BenefitPage | None
+    result: AgentResult
+
+
+class SourceSearchAgent:
+    """Plan and verify a read-only lookup within one assigned source."""
+
+    def __init__(self, catalog: PostgresBenefitCatalog, source: Source, planner: SearchPlanner | None = None):
+        self._catalog = catalog
+        self._source = source
+        self._planner = planner
+        graph = StateGraph(AgentState)
+        graph.add_node("PLAN_SEARCH", self._plan_search)
+        graph.add_node("LOOKUP", self._lookup)
+        graph.add_node("VERIFY_RESULT", self._verify_result)
+        graph.add_edge(START, "PLAN_SEARCH")
+        graph.add_edge("PLAN_SEARCH", "LOOKUP")
+        graph.add_conditional_edges("LOOKUP", self._after_lookup, {"retry": "LOOKUP", "verify": "VERIFY_RESULT"})
+        graph.add_edge("VERIFY_RESULT", END)
+        self._graph = graph.compile()
+
+    def run(self, topic: str | None, conditions: ConfirmedConditions | None) -> AgentResult:
+        return self._graph.invoke({"topic": topic, "conditions": conditions, "attempt_count": 0})["result"]
+
+    def _plan_search(self, state: AgentState) -> AgentState:
+        topic = state["topic"]
+        if not self._planner or not topic:
+            return {"query": topic, "planning_mode": "rules"}
+        try:
+            proposed = self._planner(self._source, topic)
+        except Exception as error:
+            logger.warning("%s agent search planning failed (%s)", self._source, type(error).__name__)
+            proposed = None
+        if isinstance(proposed, str) and SEARCH_TERM.fullmatch(proposed.strip()):
+            return {"query": proposed.strip(), "planning_mode": "model"}
+        return {"query": topic, "planning_mode": "fallback"}
+
+    def _lookup(self, state: AgentState) -> AgentState:
+        try:
+            page = self._catalog.search(
+                source=self._source, query=state["query"], sort="match", page_size=6,
+                conditions=state["conditions"],
+            )
+        except DatabaseUnavailable:
+            page = None
+        return {"page": page, "attempt_count": state["attempt_count"] + 1}
+
+    @staticmethod
+    def _after_lookup(state: AgentState) -> Literal["retry", "verify"]:
+        if state["page"] is None and state["attempt_count"] < MAX_LOOKUP_ATTEMPTS:
+            return "retry"
+        return "verify"
+
+    def _verify_result(self, state: AgentState) -> AgentState:
+        page = state["page"]
+        if page is None:
+            return self._unavailable(state, "DATABASE_UNAVAILABLE")
+        if len(page.sources) != 1 or page.sources[0].source != self._source:
+            return self._unavailable(state, "SOURCE_RESULT_INVALID")
+
+        data = page.sources[0]
+        if any(item.source != self._source for item in page.items) or (
+            (data.search_status == "ok") != bool(page.items)
+            or data.candidate_count < len(page.items)
+        ):
+            return self._unavailable(state, "SOURCE_RESULT_INVALID")
+
+        candidates = [
+            Candidate(
+                benefit_id=item.benefit_id, source=item.source, external_id=item.external_id,
+                title=item.title, source_url=item.source_url, application_deadline=item.application_deadline,
+                verdict=item.verdict, checks=item.checks,
+            )
+            for item in page.items
+        ]
+        recovered = (
+            state["attempt_count"] > 1
+            and data.search_status in ("ok", "empty")
+            and data.freshness == "latest_verified"
+        )
+        return {"result": AgentResult(
+            source=data, candidates=candidates,
+            latest_source_runs={source: value for source, value in page.latest_source_runs.items() if source == self._source},
+            attempt_count=state["attempt_count"], planning_mode=state["planning_mode"],
+            database_read=True, recovered=recovered,
+        )}
+
+    def _unavailable(self, state: AgentState, error_code: str) -> AgentState:
+        return {"result": AgentResult(
+            source=SourceResult(
+                source=self._source, search_status="unavailable", candidate_count=0,
+                freshness="unavailable", error_code=error_code,
+            ),
+            candidates=[], latest_source_runs={}, attempt_count=state["attempt_count"],
+            planning_mode=state["planning_mode"], database_read=state["page"] is not None,
+        )}
