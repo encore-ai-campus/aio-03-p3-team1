@@ -49,6 +49,11 @@ export default function BenefitDetail({
         : days === 0
           ? '오늘 마감'
           : 'D-' + days + ' · ' + due + ' 마감'
+  // 남은 '확인 필요'가 원문 세부 요건뿐이면, 내 조건이 아니라 원문 확인이 다음 할 일
+  const onlyOriginal =
+    verdict === 'need' &&
+    rows.every((row) => row.status !== 'need' || row.original)
+  const originalLink = real && item.url ? item.url : null
   const summaryLine = [
     counts.pass && `일치 ${counts.pass}개`,
     counts.need && `확인 필요 ${counts.need}개`,
@@ -85,7 +90,9 @@ export default function BenefitDetail({
           {summaryLine && <span> {summaryLine}</span>}
         </strong>
         <p>
-          {verdict === 'need'
+          {onlyOriginal
+            ? '입력한 조건으로 1차 대조를 마쳤어요. 공고마다 다른 세부 자격은 줍줍이 임의로 확정하지 않으니, 원문에서 최종 확인해 주세요.'
+            : verdict === 'need'
             ? '모르는 조건은 임의로 확정하지 않아요. 내 조건을 채우면 바로 다시 판정해요.'
             : verdict === 'fail'
               ? '맞지 않는 조건이 있어요. 조건이 바뀌었다면 수정해 보세요.'
@@ -93,10 +100,21 @@ export default function BenefitDetail({
                 ? '입력한 조건과 공고 조건의 대조 결과예요. 실제 선정은 기관 심사로 결정돼요.'
                 : '예시 규칙과의 대조 결과이며 실제 선정·지급을 보장하지 않습니다.'}
         </p>
-        {verdict !== 'pass' && (
-          <button type="button" className="verdict-fix" onClick={onProfile}>
-            내 조건 채우기
-          </button>
+        {onlyOriginal && originalLink ? (
+          <a
+            className="verdict-fix"
+            href={originalLink}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {item.sourceName} 원문에서 확인 ↗
+          </a>
+        ) : (
+          verdict !== 'pass' && (
+            <button type="button" className="verdict-fix" onClick={onProfile}>
+              내 조건 채우기
+            </button>
+          )
         )}
       </div>
       <section className="detail-section">
@@ -116,7 +134,20 @@ export default function BenefitDetail({
                   {row.label}
                   <small>{row.condition}</small>
                 </td>
-                <td>{row.value}</td>
+                <td>
+                  {row.original && originalLink ? (
+                    <a
+                      className="text-link"
+                      href={originalLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      원문에서 확인 ↗
+                    </a>
+                  ) : (
+                    row.value
+                  )}
+                </td>
                 <td className={conditionStatus[row.status].className}>
                   {conditionStatus[row.status].label}
                 </td>

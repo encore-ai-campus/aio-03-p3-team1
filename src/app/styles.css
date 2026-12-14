@@ -4161,6 +4161,8 @@ dialog::backdrop {
 .bc-icon.tint-magenta { background: #fcebf4; color: #b4377a; }
 .bc-icon.tint-aqua { background: #e4f6f8; color: #11808f; }
 .bc-icon.tint-orange { background: #fff1e5; color: #b45a12; }
+.bc-icon.tint-yellow { background: #fff6d9; color: #946200; }
+.bc-icon.tint-slate { background: #eef1f6; color: #475569; }
 .bc-main {
   min-width: 0;
 }
@@ -4496,6 +4498,13 @@ dialog::backdrop {
   color: var(--ink);
   font-size: 13px;
   font-weight: 700;
+}
+a.verdict-fix {
+  display: inline-block;
+  text-decoration: none;
+}
+.condition-table a.text-link {
+  color: var(--primary);
 }
 .detail-actions .link-arrow {
   width: 14px;

@@ -15,6 +15,15 @@ const visuals = {
   culture: ['spark', 'tint-magenta'],
   digital: ['file', 'tint-aqua'],
   shop: ['shop', 'tint-orange'],
+  startup: ['rocket', 'tint-violet'],
+  money: ['coin', 'tint-yellow'],
+  health: ['heart', 'tint-magenta'],
+  care: ['person', 'tint-orange'],
+  safety: ['shield', 'tint-slate'],
+  farm: ['leaf', 'tint-green'],
+  tech: ['chip', 'tint-aqua'],
+  export: ['globe', 'tint-blue'],
+  chart: ['chart', 'tint-slate'],
 }
 
 export function StatusBadge({ verdict }) {

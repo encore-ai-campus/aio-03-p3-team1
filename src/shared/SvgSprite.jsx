@@ -71,6 +71,27 @@ export default function SvgSprite() {
       <symbol id="i-refresh" viewBox="0 0 24 24">
         <path d="M20 7v5h-5M4 17v-5h5M6.5 6a8 8 0 0 1 13 3M4.5 15a8 8 0 0 0 13 3" />
       </symbol>
+      <symbol id="i-coin" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2m0 8v2" />
+      </symbol>
+      <symbol id="i-rocket" viewBox="0 0 24 24">
+        <path d="M12 15 9 12c2-5 6-8.5 12-9-.5 6-4 10-9 12ZM9 12H5l2.5-4H12M12 15v4l4-2.5V12M6 16c-1.5.5-2.5 2.5-2.5 4.5 2 0 4-1 4.5-2.5" />
+      </symbol>
+      <symbol id="i-chip" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="2" />
+        <path d="M10 10h4v4h-4zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4" />
+      </symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+      </symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24">
+        <path d="M4 4v16h16M8 16v-4m4 4V8m4 8v-6" />
+      </symbol>
+      <symbol id="i-leaf" viewBox="0 0 24 24">
+        <path d="M5 21c0-9 5-15 15-16 0 10-6 15-13 15M5 21l8-8" />
+      </symbol>
       <symbol id="i-edit" viewBox="0 0 24 24">
         <path d="m16 3 5 5-12 12-6 1 1-6L16 3ZM13 6l5 5" />
       </symbol>

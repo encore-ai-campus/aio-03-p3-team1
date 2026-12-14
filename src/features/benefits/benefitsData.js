@@ -293,6 +293,9 @@ function matchesCondition(field, value, expected, upperBound) {
   }
 }
 
+// 원문 세부 요건 안내: 줍줍은 찾아서 1차로 거르고, 최종 자격은 원문(공식 창구)에서 확인
+const originalNote = '줍줍이 찾은 공고예요. 세부 자격은 원문에서 최종 확인해 주세요.'
+
 // 백엔드 판정(checks)을 화면 판정표 형식으로 바꾼다.
 const serverStatus = { match: 'pass', not_match: 'fail', needs_review: 'need' }
 function judgeFromServer(item, profile) {
@@ -300,9 +303,10 @@ function judgeFromServer(item, profile) {
     const field = fieldMap[check.field]
     return {
       label: field ? fieldLabels[field] : '원문 세부 요건',
-      condition: check.reason,
+      condition: field ? check.reason : originalNote,
       value: field ? valueText(field, profile[field]) : '공고 원문에서 확인',
       status: serverStatus[check.status] ?? 'need',
+      original: !field,
     }
   })
   return { rows, verdict: item.serverVerdict ?? 'need' }
@@ -314,9 +318,10 @@ export function judge(item, profile) {
     if (field === 'original') {
       return {
         label: '원문 세부 요건',
-        condition: '공고별 세부 조건 확인',
+        condition: item.source ? originalNote : '공고별 세부 조건 확인',
         value: item.source ? '공고 원문에서 확인' : '아직 연결되지 않음',
         status: 'need',
+        original: true,
       }
     }
 
