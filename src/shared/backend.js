@@ -151,6 +151,7 @@ export async function fetchBenefits({ pageSize = 100 } = {}) {
   return {
     items: pages.flatMap((page) => page.items).map(toBenefit),
     total: pages.reduce((sum, page) => sum + page.total, 0),
+    totals: { personal: pages[0].total, business: pages[1].total },
     sources: pages.flatMap((page) => page.sources ?? []),
   }
 }
@@ -201,3 +202,26 @@ export const consult = (question, profile) =>
 // 상담 처리 기록 (에이전트 단계: PLAN → PERSONAL/BUSINESS → VERIFY → RESPONSE)
 export const getTrace = (requestId) =>
   call(`/api/v1/consultations/${encodeURIComponent(requestId)}/trace`)
+
+// 혜택 탐색 한 페이지 (검색·분야·판정·정렬은 백엔드가 처리)
+const sortMap = { due: 'deadline', match: 'match', name: 'name' }
+const verdictParam = { pass: 'match', need: 'needs_review', fail: 'not_match' }
+export async function fetchBenefitPage({ kind, query, category, status, sort, page, pageSize }) {
+  const params = new URLSearchParams({
+    kind,
+    sort: sortMap[sort] ?? 'deadline',
+    page: String(page),
+    page_size: String(pageSize),
+  })
+  if (query) params.set('q', query)
+  if (category && category !== '전체') params.set('category', category)
+  if (status && status !== 'all') params.set('verdict', verdictParam[status])
+  const result = await call('/api/v1/benefits?' + params)
+  return { items: result.items.map(toBenefit), total: result.total }
+}
+
+// 백엔드 분야 값(정부24 서비스분야 · 기업마당 지원분야) — 탐색 화면 분야 선택에 쓴다.
+export const serverCategories = {
+  personal: ['생활안정', '주거·자립', '보육·교육', '고용·창업', '보건·의료', '임신·출산', '보호·돌봄', '문화·환경', '행정·안전', '농림축산어업'],
+  business: ['금융', '기술', '인력', '수출', '내수', '창업', '경영', '기타'],
+}
