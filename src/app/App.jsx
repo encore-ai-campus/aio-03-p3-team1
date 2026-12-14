@@ -33,6 +33,7 @@ import {
 } from '../features/planning/savedData.js'
 import Modal, { ModalHeading } from '../shared/Modal.jsx'
 import SvgSprite from '../shared/SvgSprite.jsx'
+import { useAuth } from '../features/auth/AuthProvider.jsx'
 
 const initialFilters = {
   query: '',
@@ -63,6 +64,7 @@ function scrollBehavior() {
 export default function App() {
   const location = useLocation()
   const routerNavigate = useNavigate()
+  const auth = useAuth()
   const [kind, setKind] = useState('personal')
   const [mode, setMode] = useState('normal')
   const [filters, setFilters] = useState(initialFilters)
@@ -206,6 +208,12 @@ export default function App() {
     navigate('recommend')
   }
 
+  async function logout() {
+    await auth.signOut()
+    showToast('로그아웃했어요.')
+    navigate('home')
+  }
+
   function renderCard(benefit) {
     return (
       <BenefitCard
@@ -234,7 +242,7 @@ export default function App() {
         onClick: () => scrollToSection(id),
       }))}
       onHome={() => navigate('home')}
-      onLogin={() => navigate('login')}
+      onLogin={auth.user ? undefined : () => navigate('login')}
       onStart={() => navigate('chat')}
     />
   )
@@ -256,6 +264,8 @@ export default function App() {
       }))}
       onHome={() => navigate('home')}
       onStart={() => navigate('chat')}
+      userEmail={auth.user?.email}
+      onLogout={auth.user ? logout : undefined}
     />
   )
   const footer = (
@@ -314,7 +324,7 @@ export default function App() {
               <MyProfilePage
                 key={JSON.stringify(myProfile)}
                 profile={myProfile}
-                email="로그인 연결 전 · 이 브라우저에 저장돼요"
+                email={auth.user?.email ?? '로그인 연결 전 · 이 브라우저에 저장돼요'}
                 onSave={saveMyProfile}
                 onCancel={() => navigate('recommend')}
               />
