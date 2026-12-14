@@ -44,6 +44,23 @@ export default function BenefitDetail({
   const required = checklist.filter((document) => !document.optional)
   const requiredChecked = required.filter((document) => checked[document.key]).length
   const optionalCount = checklist.length - required.length
+  // 묶음 이름이 바뀔 때만 소제목을 보여 준다.
+  const renderDocuments = (list) =>
+    list.map((document, index) => (
+      <div key={document.key} className="doc-row">
+        {document.group && document.group !== list[index - 1]?.group && (
+          <p className="doc-group">{document.group}</p>
+        )}
+        <label className={checked[document.key] ? 'checked' : undefined}>
+          <input
+            type="checkbox"
+            checked={Boolean(checked[document.key])}
+            onChange={(event) => onDocument(document.key, event.target.checked)}
+          />
+          <span>{document.title}</span>
+        </label>
+      </div>
+    ))
   const noPaper = (item.documents ?? []).filter(
     (document) => document.kind === 'official' || document.kind === 'consent',
   )
@@ -237,36 +254,25 @@ export default function BenefitDetail({
             </span>
           )}
         </div>
-        {optionalCount > 0 && (
-          <p className="doc-legend">
-            공고 원문의 전체 목록이에요. <span className="doc-tag">해당되면</span> 서류는
-            내 상황에 맞는 것만 준비하세요.
-          </p>
-        )}
         {required.length > 0 && (
           <div className="doc-progress" aria-hidden="true">
             <span style={{ width: percent + '%' }} />
           </div>
         )}
-        <div className="doc-list">
-          {checklist.map((document, index) => (
-            <div key={document.key} className="doc-row">
-              {document.group && document.group !== checklist[index - 1]?.group && (
-                <p className="doc-group">{document.group}</p>
-              )}
-              <label className={checked[document.key] ? 'checked' : undefined}>
-                <input
-                  type="checkbox"
-                  data-doc={index}
-                  checked={Boolean(checked[document.key])}
-                  onChange={(event) => onDocument(document.key, event.target.checked)}
-                />
-                <span>{document.title}</span>
-                {document.optional && <em className="doc-tag">해당되면</em>}
-              </label>
+        {required.length > 0 && (
+          <div className="doc-list">{renderDocuments(required)}</div>
+        )}
+        {optionalCount > 0 && (
+          <details className="doc-optional" open={!required.length}>
+            <summary>
+              <strong>해당되면 내는 서류 {optionalCount}개</strong>
+              <span>결제 방식 · 가구 상황 등 내 상황에 맞는 것만 준비하세요</span>
+            </summary>
+            <div className="doc-list">
+              {renderDocuments(checklist.filter((document) => document.optional))}
             </div>
-          ))}
-        </div>
+          </details>
+        )}
         {noPaper.length > 0 && (
           <div className="doc-nopaper">
             <strong>따로 안 내도 돼요</strong>
