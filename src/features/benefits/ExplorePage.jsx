@@ -63,6 +63,12 @@ const profileFields = {
 }
 
 // 페이지 번호: 1 … 4 5 [6] 7 8 … 40
+const sortOptions = [
+  ['due', '마감순'],
+  ['match', '일치순'],
+  ['name', '이름순'],
+]
+
 function pageNumbers(page, pages) {
   const set = new Set([1, pages, page - 2, page - 1, page, page + 1, page + 2])
   const numbers = [...set].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b)
@@ -257,52 +263,59 @@ export default function ExplorePage({
               onChange={(event) => updateFilter('query', event.target.value)}
             />
           </label>
-          <select
-            id="categorySelect"
-            className="field-select"
-            aria-label="혜택 분야"
-            value={category}
-            onChange={(event) => updateFilter('category', event.target.value)}
-          >
-            {categories.map((option) => (
-              <option key={option} value={option}>
-                {option === '전체' ? '모든 분야' : option}
-              </option>
-            ))}
-          </select>
-          <select
-            id="statusSelect"
-            className="field-select"
-            aria-label="자격 상태"
-            value={filters.status}
-            onChange={(event) => updateFilter('status', event.target.value)}
-          >
-            <option value="all">모든 조건 상태</option>
-            {Object.entries(verdictLabels).map(([value, label]) => (
-              <option key={value} value={value}>
+          <div className="sort-seg" role="group" aria-label="혜택 정렬">
+            {sortOptions.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={filters.sort === value}
+                onClick={() => updateFilter('sort', value)}
+              >
                 {label}
-              </option>
+              </button>
             ))}
-          </select>
-          <select
-            id="sortSelect"
-            className="field-select"
-            aria-label="혜택 정렬"
-            value={filters.sort}
-            onChange={(event) => updateFilter('sort', event.target.value)}
-          >
-            <option value="due">마감 가까운 순</option>
-            <option value="match">조건 일치순</option>
-            <option value="name">이름순</option>
-          </select>
+          </div>
+        </div>
+        <div className="chip-filters">
+          <div className="chip-row" role="group" aria-label="혜택 분야">
+            <span className="chip-label">분야</span>
+            {categories.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className="filter-chip"
+                aria-pressed={category === option}
+                onClick={() => updateFilter('category', option)}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+          <div className="chip-row" role="group" aria-label="자격 상태">
+            <span className="chip-label">조건</span>
+            {[['all', '전체'], ...Object.entries(verdictLabels)].map(
+              ([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={'filter-chip status-' + value}
+                  aria-pressed={filters.status === value}
+                  onClick={() => updateFilter('status', value)}
+                >
+                  {label}
+                </button>
+              ),
+            )}
+          </div>
         </div>
         <div className="filter-bottom">
           <div className="chips" id="filterChips">
-            {chips.map((chip) => (
-              <span className="chip" key={chip}>
-                {chip}
-              </span>
-            ))}
+            {chips.length > 1 &&
+              chips.slice(1).map((chip) => (
+                <span className="chip" key={chip}>
+                  {chip}
+                </span>
+              ))}
           </div>
           <button
             type="button"

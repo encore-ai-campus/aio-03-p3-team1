@@ -4532,3 +4532,96 @@ dialog::backdrop {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* 혜택 탐색: 칩 필터 */
+.sort-seg {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+.sort-seg button {
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sort-seg button[aria-pressed='true'] {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(15, 31, 61, 0.1);
+}
+.chip-filters {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 6px;
+}
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chip-label {
+  width: 40px;
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.filter-chip {
+  padding: 6px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.filter-chip:hover {
+  border-color: #b9c8ff;
+  color: var(--primary);
+}
+.filter-chip[aria-pressed='true'] {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+}
+.filter-chip.status-pass[aria-pressed='true'] {
+  border-color: var(--success);
+  background: var(--success);
+}
+.filter-chip.status-need[aria-pressed='true'] {
+  border-color: #b7800f;
+  background: #b7800f;
+}
+.filter-chip.status-fail[aria-pressed='true'] {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+.filter-bar .search-field {
+  flex: 1;
+}
+@media (max-width: 700px) {
+  .chip-label {
+    width: 100%;
+  }
+}
+.filter-bar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-bottom: 0;
+}
+@media (max-width: 700px) {
+  .filter-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sort-seg {
+    justify-self: start;
+  }
+}
