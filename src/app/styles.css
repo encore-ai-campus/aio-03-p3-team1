@@ -159,8 +159,8 @@ ul {
   flex: none;
 }
 .brand-mark svg {
-  width: 19px;
-  height: 21px;
+  width: 100%;
+  height: 100%;
 }
 .brand small {
   font-size: 12px;
@@ -388,6 +388,20 @@ ul {
   color: var(--muted);
   font-size: 17px;
   line-height: 1.8;
+}
+.hero-meaning {
+  display: inline-block;
+  margin: 14px 0 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.hero-meaning b {
+  color: var(--ink);
+  font-weight: 700;
 }
 .hero-actions {
   display: flex;
@@ -3847,4 +3861,19 @@ dialog::backdrop {
   .header-user {
     display: none;
   }
+}
+.detail-quote {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--line);
+  border-radius: 0;
+  background: var(--soft);
+  font-size: 14px;
+  white-space: pre-line;
+}
+.detail-quote small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
 }

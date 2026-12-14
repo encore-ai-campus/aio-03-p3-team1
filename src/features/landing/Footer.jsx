@@ -1,4 +1,4 @@
-import { BrandName } from '../../shared/Brand.jsx'
+import { BrandName, brand } from '../../shared/Brand.jsx'
 
 export default function Footer({ onNavigate, onScroll, onInfo }) {
   return (
@@ -99,7 +99,7 @@ export default function Footer({ onNavigate, onScroll, onInfo }) {
           </div>
         </div>
         <div className="footer-bottom">
-          <span>혜택지킴이 AI · 서비스형 인터페이스 시안</span>
+          <span>{brand.name} {brand.suffix} · 서비스형 인터페이스 시안</span>
           <span>2026.12.10 · 화면 시연 · 예시 데이터</span>
         </div>
         <p className="prototype-notice">
