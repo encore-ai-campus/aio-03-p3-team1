@@ -1,0 +1,199 @@
+import { apiFetch } from './apiClient.js'
+import { readSession } from './session.js'
+
+// 백엔드 API 연결 모음. 화면 데이터 형식 ↔ 백엔드 형식 변환도 여기서 한다.
+// 백엔드 문서: aio-03-p3-1team-backend README (/api/v1/benefits, /api/v1/me, /api/v1/consultations)
+
+export function isLoggedIn() {
+  return Boolean(readSession()?.accessToken)
+}
+
+// ── 조건: 화면 profile ↔ 백엔드 ConfirmedConditions ──────────────────────
+const known = (value) =>
+  value === '' || value == null || value === 'unknown' ? undefined : value
+const number = (value) => {
+  const parsed = Number.parseInt(value, 10)
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined
+}
+const compact = (object) => {
+  const entries = Object.entries(object).filter(([, value]) => value !== undefined)
+  return entries.length ? Object.fromEntries(entries) : null
+}
+
+export function toConditions(profile) {
+  return {
+    personal: compact({
+      residence: known(profile.region?.trim()),
+      age_years: number(profile.age),
+      income_band: known(profile.income),
+      employment_status: known(profile.job),
+      household_type: known(profile.household),
+      housing_status: known(profile.housing),
+    }),
+    business: compact({
+      location: known(profile.bizRegion?.trim()),
+      industry: known(profile.industry),
+      operating_years: number(profile.years),
+      employee_count: number(profile.workers),
+      annual_revenue_band: known(profile.revenue),
+    }),
+  }
+}
+
+export function fromConditions(conditions) {
+  const personal = conditions?.personal ?? {}
+  const business = conditions?.business ?? {}
+  const text = (value) => (value == null ? undefined : String(value))
+  return Object.fromEntries(
+    Object.entries({
+      region: personal.residence,
+      age: text(personal.age_years),
+      income: personal.income_band,
+      job: personal.employment_status,
+      household: personal.household_type,
+      housing: personal.housing_status,
+      bizRegion: business.location,
+      industry: business.industry,
+      years: text(business.operating_years),
+      workers: text(business.employee_count),
+      revenue: business.annual_revenue_band,
+    }).filter(([, value]) => value != null && value !== ''),
+  )
+}
+
+// ── 혜택: 백엔드 BenefitItem → 화면 카드 형식 ───────────────────────────
+const verdictMap = { match: 'pass', not_match: 'fail', needs_review: 'need' }
+export const toVerdict = (verdict) => verdictMap[verdict] ?? 'need'
+
+// 백엔드 조건 칸 → 화면 조건 칸 (판정표의 '내 정보' 표시용)
+export const fieldMap = {
+  age_years: 'age',
+  residence: 'region',
+  income_band: 'income',
+  employment_status: 'job',
+  household_type: 'household',
+  housing_status: 'housing',
+  location: 'bizRegion',
+  industry: 'industry',
+  operating_years: 'years',
+  employee_count: 'workers',
+  annual_revenue_band: 'revenue',
+  annual_revenue_krw: 'revenue',
+}
+
+// 정부24 서비스분야 · 기업마당 지원분야 → 화면의 분야와 그림
+const categoryMap = [
+  [/고용|창업|교육|보육|인력/, '취업·교육', 'study'],
+  [/주거|자립/, '주거·생활', 'home'],
+  [/문화|환경|여가/, '주거·생활', 'culture'],
+  [/기술|디지털|정보/, '디지털 전환', 'digital'],
+  [/금융|경영|자금|수출|내수|판로/, '경영·자금', 'shop'],
+  [/./, '주거·생활', 'home'],
+]
+
+// 공공 API 값의 '||' 구분자를 화면용 ' · '로 바꾼다.
+const clean = (value) =>
+  value
+    ? String(value)
+        .split('||')
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+
+export function toBenefit(item) {
+  const [, category, visual] = categoryMap.find(([pattern]) =>
+    pattern.test(item.category ?? ''),
+  )
+  const summary = (item.summary ?? '').replace(/\s+/g, ' ').trim()
+  return {
+    id: item.benefit_id,
+    kind: item.kind,
+    name: item.title,
+    category,
+    value:
+      item.deadline_type === '상시신청'
+        ? '상시 신청'
+        : clean(item.apply_method) || '지원 내용 확인',
+    description: summary.length > 60 ? summary.slice(0, 60) + '…' : summary,
+    due: item.application_deadline ?? null,
+    visual,
+    agency: item.agency ?? '',
+    // 화면 판정 함수(judge)는 serverChecks가 있으면 백엔드 판정을 그대로 쓴다.
+    conditions: [],
+    serverVerdict: toVerdict(item.verdict),
+    serverChecks: item.checks ?? [],
+    docs: (item.documents ?? []).map((document) => document.title),
+    documentIds: (item.documents ?? []).map((document) => document.id),
+    source: item.source,
+    sourceName: item.source === 'bizinfo' ? '기업마당' : '정부24',
+    target: clean(item.target),
+    summary,
+    url: item.source_url,
+    deadlineText: item.application_period,
+    applyMethod: clean(item.apply_method),
+    freshness: item.freshness,
+    closed: item.is_closed,
+    dataAsOf: item.collected_at,
+  }
+}
+
+// ── API 호출 ─────────────────────────────────────────────────────────
+// 로그인했으면 토큰을 붙여서 내 조건 기준 판정을 받고, 아니면 판정 없이 받는다.
+function call(path, options) {
+  return apiFetch(path, options)
+}
+
+export async function fetchBenefits({ pageSize = 100 } = {}) {
+  const query = (kind) =>
+    call(`/api/v1/benefits?kind=${kind}&sort=deadline&page_size=${pageSize}`)
+  const pages = await Promise.all([query('personal'), query('business')])
+  return {
+    items: pages.flatMap((page) => page.items).map(toBenefit),
+    total: pages.reduce((sum, page) => sum + page.total, 0),
+    sources: pages.flatMap((page) => page.sources ?? []),
+  }
+}
+
+export async function fetchBenefit(id) {
+  return toBenefit(await call(`/api/v1/benefits/${encodeURIComponent(id)}`))
+}
+
+export const getConditions = () => call('/api/v1/me/conditions')
+
+export const saveConditions = (profile) =>
+  call('/api/v1/me/conditions', { method: 'PATCH', body: toConditions(profile) })
+
+// 저장·일정·서류 체크 상태 → 화면 savedData 형식
+export async function getBenefitStates() {
+  const { items } = await call('/api/v1/me/benefits')
+  return {
+    saved: items.filter((item) => item.saved).map((item) => item.benefit_id),
+    scheduled: items
+      .filter((item) => item.planned)
+      .map((item) => item.benefit_id),
+    docs: Object.fromEntries(
+      items
+        .filter((item) => Object.keys(item.document_checks ?? {}).length)
+        .map((item) => [item.benefit_id, item.document_checks]),
+    ),
+  }
+}
+
+export const patchBenefitState = (id, patch) =>
+  call(`/api/v1/me/benefits/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: patch,
+  })
+
+export const extractConditions = (question, profile) =>
+  call('/api/v1/consultations/conditions/extract', {
+    method: 'POST',
+    body: { question, confirmed_conditions: toConditions(profile) },
+  })
+
+export const consult = (question, profile) =>
+  call('/api/v1/consultations', {
+    method: 'POST',
+    body: { question, confirmed_conditions: toConditions(profile) },
+  })
