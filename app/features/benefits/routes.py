@@ -48,7 +48,7 @@ def list_benefits(
     sort: BenefitSort = "deadline",
     verdict: Verdict | None = None,
     recommended: Annotated[bool, Query(
-        description="true이고 로그인했으면 내 조건(지역·대상)으로 거르고, 지역 일치·조건 키워드·마감 임박 순으로 정렬합니다. 마감된 공고는 뺍니다.",
+        description="true이고 로그인했으면 내 조건(지역·대상)으로 거르고, 조건 일치 공고를 먼저, 그 안에서 마감 임박·지역 일치·조건 키워드 순으로 정렬합니다. 마감된 공고는 뺍니다.",
     )] = False,
     page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,

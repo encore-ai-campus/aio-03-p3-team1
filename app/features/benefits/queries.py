@@ -48,7 +48,7 @@ IMPORTED_NOTICES = f"""
            imported.source_id::text as external_id, imported.title, imported.url as source_url,
            imported.agency, imported.summary, imported.target, imported.category, imported.region,
            imported.deadline_text as application_period, imported.deadline_end as application_deadline,
-           imported.updated_at as source_updated_at, '[]'::jsonb as documents, '{{}}'::jsonb as criteria,
+           imported.updated_at as source_updated_at, '[]'::jsonb as documents, coalesce(imported.conditions, '{{}}'::jsonb) as criteria,
            coalesce(imported.deadline_end < (current_timestamp at time zone 'Asia/Seoul')::date, false) as is_closed,
            imported.agency_type, imported.apply_method, imported.deadline_type
       from public.notice as imported
