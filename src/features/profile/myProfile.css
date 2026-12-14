@@ -147,6 +147,24 @@
 .mp-input.wide input {
   width: 200px;
 }
+.mp-input select {
+  width: 200px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink);
+  background: white;
+}
+.mp-input select:disabled {
+  background: #f3f5fa;
+  color: var(--muted);
+}
+.mp-input select:focus {
+  outline: none;
+  border-color: var(--primary);
+}
 .mp-input input:focus {
   outline: none;
   border-color: var(--primary);

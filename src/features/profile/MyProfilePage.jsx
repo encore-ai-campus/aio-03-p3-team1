@@ -3,6 +3,7 @@ import {
   completeness,
   profileOptions,
   sidoList,
+  sigunguBySido,
 } from './benefitProfile.js'
 import './myProfile.css'
 
@@ -127,16 +128,33 @@ export default function MyProfilePage({ profile, email, onSave, onCancel }) {
                 label="거주 시도"
                 options={sidoOptions}
                 value={draft.sido}
-                onChange={set('sido')}
+                onChange={(sido) => {
+                  setError('')
+                  setDraft((current) => ({
+                    ...current,
+                    sido,
+                    sigungu: sido === current.sido ? current.sigungu : '',
+                  }))
+                }}
               />
               <label className="mp-input wide">
                 시 · 군 · 구
-                <input
+                <select
                   value={draft.sigungu}
-                  placeholder="예: 관악구"
-                  maxLength={20}
+                  disabled={!draft.sido || !sigunguBySido[draft.sido]?.length}
                   onChange={(event) => set('sigungu')(event.target.value)}
-                />
+                >
+                  <option value="">전체</option>
+                  {draft.sigungu &&
+                    !sigunguBySido[draft.sido]?.includes(draft.sigungu) && (
+                      <option value={draft.sigungu}>{draft.sigungu}</option>
+                    )}
+                  {(sigunguBySido[draft.sido] ?? []).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
               </label>
             </Field>
             <Field title="💼 지금 하고 있는 일" note="(여러 개 선택)">
