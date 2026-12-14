@@ -1,3 +1,5 @@
+import { fieldMap } from '../../shared/backend.js'
+
 const demoDate = Date.parse('2026-12-10T00:00:00Z')
 const dayMilliseconds = 86_400_000
 
@@ -161,7 +163,12 @@ export function findBenefit(id) {
   return byId[id] ?? demoById[id]
 }
 
-// 실제 공고로 교체 (useNotices에서 호출). source: 'api' | 'demo'
+// 목록에 없던 공고 하나를 추가 (상담 결과에서 연 상세 등)
+export function addBenefit(benefit) {
+  byId = { ...byId, [benefit.id]: benefit }
+}
+
+// 실제 공고로 교체 (useBenefits에서 호출). source: 'api' | 'demo'
 export function setBenefits(list, source = 'api') {
   benefits = list
   byId = Object.fromEntries(list.map((benefit) => [benefit.id, benefit]))
@@ -286,7 +293,23 @@ function matchesCondition(field, value, expected, upperBound) {
   }
 }
 
+// 백엔드 판정(checks)을 화면 판정표 형식으로 바꾼다.
+const serverStatus = { match: 'pass', not_match: 'fail', needs_review: 'need' }
+function judgeFromServer(item, profile) {
+  const rows = item.serverChecks.map((check) => {
+    const field = fieldMap[check.field]
+    return {
+      label: field ? fieldLabels[field] : '원문 세부 요건',
+      condition: check.reason,
+      value: field ? valueText(field, profile[field]) : '공고 원문에서 확인',
+      status: serverStatus[check.status] ?? 'need',
+    }
+  })
+  return { rows, verdict: item.serverVerdict ?? 'need' }
+}
+
 export function judge(item, profile) {
+  if (item.serverChecks) return judgeFromServer(item, profile)
   const rows = item.conditions.map(([field, expected, upperBound]) => {
     if (field === 'original') {
       return {
@@ -320,6 +343,8 @@ export function judge(item, profile) {
 }
 
 export function usesPreviousData(item, mode) {
+  // 실제 공고: 백엔드가 이전 수집 자료를 줬는지(freshness)로 판단
+  if (item.freshness) return item.freshness === 'previous'
   return mode === 'fallback' && item.kind === 'business'
 }
 

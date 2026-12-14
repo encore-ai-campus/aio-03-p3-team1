@@ -36,7 +36,8 @@ export default function ChatPage({
   const chatBody = useRef(null)
   const conditionForm = useRef(null)
   const stages = chat.intent ? consultationSamples[chat.intent].stages : []
-  const isReviewing = chat.phase === 'reviewing'
+  const isReviewing =
+    chat.phase === 'reviewing' || chat.phase === 'extracting'
   const hasResults = chat.phase === 'complete'
   const profileKind = chat.intent === 'personal' ? 'personal' : 'business'
   const summaryRows =
@@ -164,8 +165,10 @@ export default function ChatPage({
                   >
                     <h3>필요한 조건만 조금 더 알려주세요.</h3>
                     <p>
-                      모르는 항목은 확인 필요로 남겨도 괜찮아요. 입력한 조건은
-                      예시 규칙에만 적용됩니다.
+                      모르는 항목은 확인 필요로 남겨도 괜찮아요.
+                      {chat.live
+                        ? ' 입력한 조건은 내 조건으로 저장돼 다음 상담에도 쓰여요.'
+                        : ' 입력한 조건은 예시 규칙에만 적용됩니다.'}
                     </p>
                     <div className="fields-grid">
                       <ProfileFields
@@ -208,9 +211,13 @@ export default function ChatPage({
                 {hasResults && (
                   <section className="chat-result">
                     <h3>
-                      {chat.intent === 'kiosk'
-                        ? '지원 근거 확인이 필요해요'
-                        : '함께 살펴볼 예시 후보'}
+                      {chat.live
+                        ? chat.candidates.length
+                          ? `찾은 혜택 ${chat.candidates.length}건`
+                          : '조건에 맞는 혜택을 찾지 못했어요'
+                        : chat.intent === 'kiosk'
+                          ? '지원 근거 확인이 필요해요'
+                          : '함께 살펴볼 예시 후보'}
                     </h3>
                     {chat.candidates.map(({ id, title, verdict }) => (
                       <div className="chat-result-item" key={id}>
@@ -242,7 +249,14 @@ export default function ChatPage({
                     </button>
                     <p>
                       실제 선정 여부는 해당 기관의 심사를 통해 결정됩니다.
-                      표시된 혜택은 시연 예시입니다.
+                      {chat.live
+                        ? chat.trace &&
+                          ` 요청 ${String(chat.trace.requestId).slice(0, 8)} · ${
+                            chat.trace.answerMode === 'rag'
+                              ? 'AI 답변'
+                              : '기본 안내 문구'
+                          }${chat.trace.status === 'partial' ? ' · 일부 출처 조회 실패' : ''}`
+                        : ' 표시된 혜택은 시연 예시입니다.'}
                     </p>
                   </section>
                 )}
@@ -272,8 +286,9 @@ export default function ChatPage({
                 </button>
               </form>
               <p className="composer-note">
-                예시 시나리오로 동작하는 화면 시연입니다. 실제 AI 상담·기관
-                조회가 이루어지지 않아요.
+                {chat.live
+                  ? 'AI 에이전트가 정부24·기업마당 공고에서 찾아 답해요. 실제 신청은 각 기관에서 해요.'
+                  : '예시 시나리오로 동작하는 화면 시연입니다. 실제 AI 상담·기관 조회가 이루어지지 않아요.'}
               </p>
             </div>
           </section>

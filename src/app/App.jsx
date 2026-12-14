@@ -19,7 +19,16 @@ import {
   dayCount,
   findBenefit,
 } from '../features/benefits/benefitsData.js'
-import { useNotices } from '../features/benefits/useNotices.js'
+import { useBenefits } from '../features/benefits/useBenefits.js'
+import {
+  consult,
+  extractConditions,
+  fromConditions,
+  getBenefitStates,
+  getConditions,
+  patchBenefitState,
+  saveConditions,
+} from '../shared/backend.js'
 import { isDemoMode } from '../shared/config.js'
 import ChatPage from '../features/consultation/ChatPage.jsx'
 import { useConsultation } from '../features/consultation/useConsultation.js'
@@ -90,7 +99,9 @@ export default function App() {
   const [infoKey, setInfoKey] = useState(null)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
-  const notices = useNotices()
+  // 백엔드 연결 상태: 백엔드 주소가 있고 로그인했으면 조건·저장 상태를 서버에 저장한다.
+  const online = !isDemoMode && Boolean(auth.user)
+  const notices = useBenefits(auth.user?.id ?? null)
   const item = findBenefit(detailId)
   // 홈 카드: 실제 공고면 마감이 가까운 4건, 예시면 정해 둔 4건
   const homeItems =
@@ -104,6 +115,52 @@ export default function App() {
   useEffect(() => {
     writeSavedData(browserStorage(), savedData)
   }, [savedData])
+
+  // 로그인하면 서버에 저장된 내 조건과 저장·일정 상태를 불러온다.
+  useEffect(() => {
+    if (!online) return
+    let active = true
+    getConditions()
+      .then((conditions) => {
+        const loaded = fromConditions(conditions)
+        if (active && Object.keys(loaded).length)
+          setProfile((current) => ({ ...current, ...loaded }))
+      })
+      .catch(() => {})
+    getBenefitStates()
+      .then((states) => active && setSavedData(states))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [online, auth.user?.id])
+
+  // 상담 결과 등 목록에 없는 혜택을 열면 상세를 따로 불러온다.
+  const ensureBenefit = notices.ensure
+  useEffect(() => {
+    if (detailId && !findBenefit(detailId)) {
+      ensureBenefit(detailId).catch(() => {
+        showToast('혜택 정보를 불러오지 못했어요.')
+        setDetailId(null)
+      })
+    }
+  }, [detailId, ensureBenefit])
+
+  // 서버 저장 실패 시 화면을 되돌리고 알린다.
+  function syncState(id, patch, undo) {
+    if (!online || !id.includes('.')) return
+    patchBenefitState(id, patch).catch((error) => {
+      undo()
+      showToast(error.message || '저장하지 못했어요. 다시 시도해 주세요.')
+    })
+  }
+
+  function syncConditions(nextProfile) {
+    if (!online) return
+    saveConditions(nextProfile)
+      .then(() => notices.reload())
+      .catch(() => showToast('조건을 서버에 저장하지 못했어요. 이 화면에만 반영돼요.'))
+  }
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
@@ -144,6 +201,7 @@ export default function App() {
     navigate,
     setKind,
     onToast: showToast,
+    api: online ? { extract: extractConditions, consult } : null,
   })
 
   function onCategory(category) {
@@ -170,6 +228,12 @@ export default function App() {
   }
 
   function saveBenefit(id) {
+    const undo = () =>
+      setSavedData((current) => ({
+        ...current,
+        saved: toggleItem(current.saved, id),
+      }))
+    syncState(id, { saved: !savedData.saved.includes(id) }, undo)
     showToast(
       savedData.saved.includes(id)
         ? '저장한 혜택에서 해제했어요.'
@@ -182,6 +246,12 @@ export default function App() {
   }
 
   function planBenefit(id) {
+    const undo = () =>
+      setSavedData((current) => ({
+        ...current,
+        scheduled: toggleItem(current.scheduled, id),
+      }))
+    syncState(id, { planned: !savedData.scheduled.includes(id) }, undo)
     showToast(
       savedData.scheduled.includes(id)
         ? '신청 준비 일정에서 뺐어요.'
@@ -193,14 +263,19 @@ export default function App() {
     }))
   }
 
-  function checkDocument(index, checked) {
-    setSavedData((current) => ({
+  // key: 실제 공고는 서류 id, 예시 공고는 순서 번호
+  function checkDocument(key, checked) {
+    const update = (value) => (current) => ({
       ...current,
       docs: {
         ...current.docs,
-        [item.id]: { ...current.docs[item.id], [index]: checked },
+        [item.id]: { ...current.docs[item.id], [key]: value },
       },
-    }))
+    })
+    setSavedData(update(checked))
+    syncState(item.id, { document_checks: { [key]: checked } }, () =>
+      setSavedData(update(!checked)),
+    )
   }
 
   function openProfile() {
@@ -209,6 +284,7 @@ export default function App() {
 
   function saveProfile(nextProfile) {
     setProfile(nextProfile)
+    syncConditions(nextProfile)
     setProfileKind(null)
     if (chat.reviewed) chat.review(nextProfile)
     else if (chat.intent) chat.edit(nextProfile)
@@ -219,7 +295,9 @@ export default function App() {
   function saveMyProfile(next) {
     setMyProfile(next)
     writeMyProfile(browserStorage(), next)
-    setProfile((current) => ({ ...current, ...toJudgeProfile(next) }))
+    const nextProfile = { ...profile, ...toJudgeProfile(next) }
+    setProfile(nextProfile)
+    syncConditions(nextProfile)
     showToast('프로필을 저장했어요. 맞춤 추천을 다시 골랐어요.')
     navigate('recommend')
   }

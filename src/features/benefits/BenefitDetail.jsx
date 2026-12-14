@@ -30,7 +30,9 @@ export default function BenefitDetail({
   const business = item.kind === 'business'
   const stale = usesPreviousData(item, mode)
   const due = item.due?.replaceAll('-', '.')
-  const checkedCount = item.docs.filter((_, index) => checked[index]).length
+  // 실제 공고는 서류 id, 예시 공고는 순서 번호로 체크 상태를 저장한다.
+  const docKey = (index) => item.documentIds?.[index] ?? index
+  const checkedCount = item.docs.filter((_, index) => checked[docKey(index)]).length
   const real = Boolean(item.source)
 
   return (
@@ -142,8 +144,10 @@ export default function BenefitDetail({
               <input
                 type="checkbox"
                 data-doc={index}
-                checked={Boolean(checked[index])}
-                onChange={(event) => onDocument(index, event.target.checked)}
+                checked={Boolean(checked[docKey(index)])}
+                onChange={(event) =>
+                  onDocument(docKey(index), event.target.checked)
+                }
               />
               <span>{document}</span>
             </label>
