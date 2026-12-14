@@ -4,7 +4,14 @@ import { BrandMark, BrandName, brand } from '../../shared/Brand.jsx'
 
 // 랜딩과 사용자 영역이 함께 쓰는 상단 헤더. 메뉴 항목만 영역별로 다르다.
 // items: [{ key, label, onClick, active, badge }]
-export default function Header({ items, onHome, onLogin, onStart }) {
+export default function Header({
+  items,
+  onHome,
+  onLogin,
+  onStart,
+  userEmail,
+  onLogout,
+}) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menu = useRef(null)
   const toggle = useRef(null)
@@ -78,6 +85,20 @@ export default function Header({ items, onHome, onLogin, onStart }) {
             {renderItems('nav-btn')}
           </nav>
           <div className="header-end">
+            {userEmail && (
+              <span className="header-user" title={userEmail}>
+                {userEmail}
+              </span>
+            )}
+            {onLogout && (
+              <button
+                type="button"
+                className="btn outline small"
+                onClick={() => run(onLogout)}
+              >
+                로그아웃
+              </button>
+            )}
             {onLogin && (
               <button
                 type="button"
@@ -114,6 +135,11 @@ export default function Header({ items, onHome, onLogin, onStart }) {
           aria-label="모바일 메뉴"
         >
           {renderItems('')}
+          {onLogout && (
+            <button type="button" onClick={() => run(onLogout)}>
+              로그아웃
+            </button>
+          )}
           {onLogin && (
             <button type="button" onClick={() => run(onLogin)}>
               로그인

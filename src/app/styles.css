@@ -3825,3 +3825,26 @@ dialog::backdrop {
 .auth-back:hover {
   color: var(--primary);
 }
+.auth-notice {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.auth-switch {
+  margin: 16px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+.header-user {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+@media (max-width: 900px) {
+  .header-user {
+    display: none;
+  }
+}
