@@ -78,7 +78,7 @@ class SourceSearchAgent:
         try:
             page = self._catalog.search(
                 source=self._source, query=state["query"], sort="match", page_size=6,
-                conditions=state["conditions"],
+                conditions=state["conditions"], restrict_region=True,
             )
         except DatabaseUnavailable:
             page = None

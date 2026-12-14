@@ -72,7 +72,11 @@ class StubDatabase:
             return Rows([{"table_exists": self.imported is not None}])
         if "max(imported.data_as_of)" in sql:
             return Rows([{"source": row["source"], "published_at": row["published_at"]} for row in self.imported])
+        if sql.startswith("select distinct region"):
+            return Rows([{"region": row["region"]} for row in self.imported])
         rows = self.imported if "public.notice as imported" in sql else self.notices
+        if "selected.region = any" in sql:
+            rows = [row for row in rows if row["region"] in params[5]]
         if "count(*)" in sql:
             return Rows([{"source": "gov24", "count": len(rows)}])
         return Rows(rows)
@@ -147,6 +151,45 @@ class BenefitsTests(TestCase):
             ("gov24", "empty", "previous"), ("bizinfo", "unavailable", "unavailable"),
         ])
         self.assertEqual(page.latest_source_runs, {"gov24": FAILED_ID})
+
+    def test_consultation_region_filters_before_count_and_pagination(self):
+        regions = (
+            "서울특별시 서초구", "서울특별시", "전국", "서울 관악구", "강원특별자치도", "충청남도",
+            "경기도", "경기도 수원시", "경기도 용인시", "부산 중구", "서울특별시 중구", None,
+            "전남광주통합특별시", "전남광주통합특별시 목포시",
+        )
+        imported = [
+            {**NOTICE, "published_at": PUBLISHED_AT, "external_id": str(index), "region": region}
+            for index, region in enumerate(regions)
+        ]
+        catalog = PostgresBenefitCatalog(StubDatabase([snapshot("gov24")], [], imported))
+        cases = {
+            "서초구": {"서울특별시 서초구", "서울특별시", "전국"},
+            "경기 수원시": {"경기도 수원시", "경기도", "전국"},
+            "부산광역시 중구": {"부산 중구", "전국"},
+            "중구": {"전국"},
+            "전남광주통합특별시 목포시": {"전남광주통합특별시 목포시", "전남광주통합특별시", "전국"},
+        }
+        for location, expected in cases.items():
+            with self.subTest(location=location):
+                conditions = ConfirmedConditions(personal=PersonalConditions(residence=location))
+                page = catalog.search(source="gov24", conditions=conditions, restrict_region=True)
+                self.assertEqual({item.region for item in page.items}, expected)
+                self.assertEqual(page.total, len(expected))
+
+        conditions = ConfirmedConditions(personal=PersonalConditions(residence="서초구"))
+        unfiltered = catalog.search(source="gov24", conditions=conditions)
+        self.assertEqual(unfiltered.total, len(regions))
+
+    def test_every_province_supports_prefixed_locality_and_area_wide_notices(self):
+        from app.core.regions import MUNICIPALITY_ALIASES, eligible_notice_regions
+
+        for municipality, aliases in MUNICIPALITY_ALIASES.items():
+            with self.subTest(municipality=municipality):
+                label = next(iter(aliases), municipality)
+                residence = f"{label} 예시구"
+                regions = ["전국", municipality, f"{municipality} 예시구", f"{municipality} 이웃구", None]
+                self.assertEqual(set(eligible_notice_regions(residence, regions)), set(regions[:3]))
 
     def test_detail_uses_a_stable_url_safe_id_and_has_document_data(self):
         database = StubDatabase([snapshot("gov24", published=True)], [], [{

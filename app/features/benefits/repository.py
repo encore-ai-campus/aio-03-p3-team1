@@ -1,7 +1,8 @@
 import re
 
 from app.core.database import Database
-from app.features.benefits.matching import assess_conditions, location_rank_token
+from app.core.regions import eligible_notice_regions
+from app.features.benefits.matching import assess_conditions, condition_location, location_rank_token
 from app.features.benefits.queries import (
     IMPORTED_NOTICES,
     IMPORTED_SNAPSHOTS,
@@ -74,6 +75,7 @@ class PostgresBenefitCatalog:
         self, *, source: Source | None = None, query: str | None = None, category: str | None = None,
         sort: BenefitSort = "deadline", page: int = 1, page_size: int = 20,
         conditions: ConfirmedConditions | None = None, verdict: Verdict | None = None,
+        restrict_region: bool = False,
     ) -> BenefitPage:
         sources = [source] if source else list(KIND_BY_SOURCE)
         offset = (page - 1) * page_size
@@ -102,6 +104,14 @@ class PostgresBenefitCatalog:
                 params.extend((category, category, query, query))
                 union = " union all ".join(f"({query_sql})" for query_sql in queries)
                 notices = f"from ({union}) as selected {NOTICE_FILTERS}"
+                location = condition_location(source, conditions) if restrict_region and source else None
+                if location and location.strip():
+                    regions = connection.execute(
+                        "select distinct region from public.notice where region is not null",
+                    ).fetchall()
+                    allowed = eligible_notice_regions(location, (row["region"] for row in regions))
+                    notices += " and selected.region = any(%s::text[])"
+                    params.append(allowed)
                 order_by = SORT_SQL.get(sort, SORT_SQL["deadline"])
                 locality = location_rank_token(source, conditions) if source and sort == "match" else None
                 sort_params = ()

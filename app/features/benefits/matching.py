@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 
+from app.core.regions import normalized_location
 from app.features.consultations.schemas import ConditionCheck, ConfirmedConditions, Source, Verdict
 
 
@@ -9,64 +10,35 @@ FIELDS = {
 }
 NUMBER_FIELDS = {"age_years", "operating_years", "employee_count", "annual_revenue_krw"}
 LOCATION_FIELDS = {"residence", "location"}
-# A short name shared by different municipalities needs its enclosing region to be supplied.
-MUNICIPALITY_ALIASES = {
-    "서울": ("서울특별시", "서울시"),
-    "부산": ("부산광역시", "부산시"),
-    "대구": ("대구광역시", "대구시"),
-    "인천": ("인천광역시", "인천시"),
-    "광주광역시": (),
-    "대전": ("대전광역시", "대전시"),
-    "울산": ("울산광역시", "울산시"),
-    "세종": ("세종특별자치시", "세종시"),
-    "경기": ("경기도",),
-    "강원": ("강원특별자치도", "강원도"),
-    "충북": ("충청북도",),
-    "충남": ("충청남도",),
-    "전북": ("전북특별자치도", "전라북도"),
-    "전남": ("전라남도",),
-    "경북": ("경상북도",),
-    "경남": ("경상남도",),
-    "제주도": ("제주특별자치도",),
-}
-MUNICIPALITY_NAMES = {
-    alias: name for name, aliases in MUNICIPALITY_ALIASES.items() for alias in (name, *aliases)
-}
 
 
 def _normalized_text(value: str) -> str:
     return " ".join(value.split()).casefold()
 
 
-def _normalized_location(value: str) -> tuple[str, ...] | None:
-    parts = value.split()
-    if not parts:
-        return None
-    municipality, *locality = parts
-    canonical = MUNICIPALITY_NAMES.get(municipality)
-    return (canonical, *locality) if canonical else None
-
-
-def location_rank_token(source: Source, conditions: ConfirmedConditions | None) -> str | None:
+def condition_location(source: Source, conditions: ConfirmedConditions | None) -> str | None:
     if conditions is None:
         return None
     if source == "gov24" and conditions.personal:
-        location = conditions.personal.residence
+        return conditions.personal.residence
     elif source == "bizinfo" and conditions.business:
-        location = conditions.business.location
-    else:
-        return None
-    parts = _normalized_location(location) if location else None
+        return conditions.business.location
+    return None
+
+
+def location_rank_token(source: Source, conditions: ConfirmedConditions | None) -> str | None:
+    location = condition_location(source, conditions)
+    parts = normalized_location(location) if location else None
     return parts[-1] if parts else None
 
 
 def _compare_locations(actual: str, expected: list[str]) -> bool | None:
-    location = _normalized_location(actual)
+    location = normalized_location(actual)
     if location is None:
         return None
     uncertain = False
     for choice in expected:
-        required = _normalized_location(choice)
+        required = normalized_location(choice)
         if required is None:
             uncertain = True
         elif location[:len(required)] == required:

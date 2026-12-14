@@ -1,6 +1,7 @@
 import re
 from typing import Literal
 
+from app.core.regions import MUNICIPALITY_NAMES
 from app.features.consultations.schemas import (
     BusinessConditions,
     ConditionDraft,
@@ -28,11 +29,11 @@ COMMON_WORDS = set(BUSINESS_TERMS) | {
     "대상", "조건", "문의", "안내", "관련", "정보", "필요", "살고", "거주", "있는데", "없는데",
     "있나요", "받을", "어떤", "무슨", "뭐가", "알려주세요", "찾아주세요", "운영", "신청",
 }
+PROVINCE_NAMES = "|".join(re.escape(name) for name in sorted(MUNICIPALITY_NAMES, key=len, reverse=True))
 REGION = re.compile(
-    r"(?:서울(?:특별시|시)?|부산(?:광역시)?|대구(?:광역시)?|인천(?:광역시)?|광주(?:광역시)?|"
-    r"대전(?:광역시)?|울산(?:광역시)?|세종(?:특별자치시)?|경기(?:도)?|제주(?:특별자치도)?)"
-    r"(?:\s+[가-힣]{1,10}[시군구])?"
-    r"|(?<![가-힣])[가-힣]{2,8}[시군구](?=$|\s|[,.?!]|에서|에\s|입니다|예요)"
+    rf"(?<![가-힣])(?:{PROVINCE_NAMES}|광주)(?:\s+[가-힣]{{1,10}}[시군구]){{0,2}}"
+    r"|(?<![가-힣])(?:[가-힣]{2,8}[시군구]|[동서남북중]구)"
+    r"(?=$|\s|[,.?!]|에서|에\s|입니다|예요)"
 )
 
 

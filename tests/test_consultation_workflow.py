@@ -20,7 +20,9 @@ class Catalog:
         self.calls = []
         self.version = uuid4()
 
-    def search(self, *, source, query, sort, page_size, conditions):
+    def search(self, *, source, query, sort, page_size, conditions, restrict_region=False):
+        if not restrict_region:
+            raise AssertionError("Consultations must request region filtering")
         self.calls.append((source, query, conditions))
         available = source == "gov24"
         return SimpleNamespace(
@@ -172,12 +174,13 @@ class ConsultationWorkflowTests(TestCase):
 
     def test_specialist_retries_transient_lookup_and_verifies_recovery(self):
         class RecoveringCatalog(Catalog):
-            def search(self, *, source, query, sort, page_size, conditions):
+            def search(self, *, source, query, sort, page_size, conditions, restrict_region=False):
                 if not self.calls:
                     self.calls.append((source, query, conditions))
                     raise DatabaseUnavailable
                 return super().search(
                     source=source, query=query, sort=sort, page_size=page_size, conditions=conditions,
+                    restrict_region=restrict_region,
                 )
 
         catalog = RecoveringCatalog()
@@ -195,12 +198,13 @@ class ConsultationWorkflowTests(TestCase):
 
     def test_unrecovered_specialist_does_not_block_the_other_source(self):
         class UnavailableBusinessCatalog(Catalog):
-            def search(self, *, source, query, sort, page_size, conditions):
+            def search(self, *, source, query, sort, page_size, conditions, restrict_region=False):
                 if source == "bizinfo":
                     self.calls.append((source, query, conditions))
                     raise DatabaseUnavailable
                 return super().search(
                     source=source, query=query, sort=sort, page_size=page_size, conditions=conditions,
+                    restrict_region=restrict_region,
                 )
 
         catalog = UnavailableBusinessCatalog()
