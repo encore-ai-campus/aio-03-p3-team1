@@ -8,6 +8,7 @@ import httpx
 from app.core.config import Settings
 from app.core.database import DatabaseUnavailable
 from app.features.collection.mapping import to_notice
+from app.features.collection.service_details import to_details
 from app.features.notices.repository import SourceStatus
 from app.features.notices.schemas import Notice, SourceVersion
 from app.main import create_app
@@ -286,3 +287,25 @@ class MappingAndRunnerTests(TestCase):
         self.assertEqual((biz.deadline_end, biz.deadline_type, biz.category, biz.audiences),
                          (date(2099, 12, 31), "기간설정", "수출", ["business"]))
         self.assertIsNone(to_notice("gov24", GOV24_ITEMS[3]))
+
+
+class ServiceDetailTests(TestCase):
+    def test_documents_become_checklist_items_with_kind_group_and_url(self):
+        documents, url = to_details({
+            "구비서류": "<사업주 융자>\n○ 융자 신청서\n1-2. 사업자등록증, 신분증\n해당없음",
+            "본인확인필요구비서류": "해당없음",
+            "공무원확인구비서류": "○ 주민등록표 등본",
+            "온라인신청사이트URL": " https://www.gov.kr/apply ",
+        })
+        self.assertEqual(
+            [(d["title"], d["kind"], d.get("group")) for d in documents],
+            [("융자 신청서", "submit", "사업주 융자"), ("사업자등록증", "submit", "사업주 융자"),
+             ("신분증", "submit", "사업주 융자"), ("주민등록표 등본", "official", None)],
+        )
+        self.assertEqual(url, "https://www.gov.kr/apply")
+        # The same text always gives the same ids, so saved checks survive a re-run.
+        self.assertEqual(documents, to_details({"구비서류": "<사업주 융자>\n○ 융자 신청서\n1-2. 사업자등록증, 신분증",
+                                                "공무원확인구비서류": "○ 주민등록표 등본"})[0])
+
+    def test_empty_documents_and_non_web_urls_are_dropped(self):
+        self.assertEqual(to_details({"구비서류": "해당없음", "온라인신청사이트URL": "방문 신청"}), ([], None))
