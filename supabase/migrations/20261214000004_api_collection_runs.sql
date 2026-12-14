@@ -38,21 +38,10 @@ alter table public.collection_runs
 
 -- Consultations search public.notice. Rows loaded without a recorded collection run
 -- have no dataset version, so a search may succeed with dataset_version_id null.
-do $$
-declare
-    constraint_name text;
-begin
-    for constraint_name in
-        select conname from pg_constraint
-         where conrelid = 'public.consultation_sources'::regclass
-           and contype = 'c'
-           and pg_get_constraintdef(oid) like '%dataset_version_id%'
-    loop
-        execute format('alter table public.consultation_sources drop constraint %I', constraint_name);
-    end loop;
-end $$;
-
+-- Replaces the two checks added by 20261214000003_consultation_source_dates.sql.
 alter table public.consultation_sources
+    drop constraint consultation_sources_has_data_check,
+    drop constraint consultation_sources_search_data_check,
     add constraint consultation_sources_unavailable_check
         check ((search_status = 'unavailable') = (freshness = 'unavailable')),
     add constraint consultation_sources_verified_version_check
