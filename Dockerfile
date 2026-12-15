@@ -9,6 +9,8 @@ ENV VITE_API_BASE_URL=/
 RUN npm run build
 
 FROM nginx:1.30.8-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# 컨테이너가 켜질 때 ${WEB_VERSION}만 실제 값으로 바뀐다.
+ENV WEB_VERSION=local NGINX_ENVSUBST_FILTER=^WEB_VERSION$
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

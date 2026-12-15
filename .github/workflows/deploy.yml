@@ -32,6 +32,8 @@ jobs:
       contents: read
       # AWS 비밀 키를 저장하지 않고, 실행할 때마다 짧게 쓰는 권한을 받는다.
       id-token: write
+    outputs:
+      summary: ${{ steps.release.outputs.summary }}
     env:
       AWS_PAGER: ""
       IMAGE: 686255985190.dkr.ecr.ap-northeast-2.amazonaws.com/jupjup-web
@@ -57,20 +59,66 @@ jobs:
           docker push "$IMAGE:$tag"
 
       - name: 서버에 배포하기
+        id: release
         run: |
+          digest=$(aws ecr describe-images --repository-name jupjup-web --image-ids imageTag="$TAG" --query 'imageDetails[0].imageDigest' --output text)
           id=$(aws ssm send-command --instance-ids "$INSTANCE" --document-name jupjup-deploy \
-            --parameters "Service=web,Tag=$TAG" --query Command.CommandId --output text)
+            --parameters "Service=web,Tag=$TAG,Run=$GITHUB_RUN_ID" --query Command.CommandId --output text)
           status=Pending
-          for _ in $(seq 1 240); do
+          for _ in $(seq 1 270); do
             sleep 5
             status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query Status --output text 2>/dev/null || echo Pending)
             case "$status" in Pending|InProgress|Delayed) ;; *) break ;; esac
           done
-          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query StandardOutputContent --output text
-          echo "배포 결과: $status"
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query StandardOutputContent --output text || true
+          code=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query ResponseCode --output text || echo -1)
+          # release.py의 종료 코드
+          case "$status:$code" in
+            Success:0) result="배포 성공" ;;
+            Failed:2) result="교체 전에 중단, 기존 버전 유지" ;;
+            Failed:3) result="배포 실패, 이전 버전으로 복구 확인" ;;
+            Failed:4) result="배포 실패, 이전 버전 복구도 실패 - 확인 필요" ;;
+            *) result="결과 미확인($status) - 서버 확인 필요" ;;
+          esac
+          echo "summary=$result" >> "$GITHUB_OUTPUT"
+          {
+            echo "| 항목 | 결과 |"
+            echo "| --- | --- |"
+            echo "| 커밋 | \`$GITHUB_SHA\` |"
+            echo "| 이미지 | \`$TAG\` \`$digest\` |"
+            echo "| SSM 명령 | \`$id\` |"
+            echo "| 배포 | $result |"
+          } >> "$GITHUB_STEP_SUMMARY"
           [ "$status" = Success ]
 
-      - name: 사이트 확인하기
+      - name: 서버 밖에서 사이트 확인하기
         run: |
           curl -fsS --retry 10 --retry-delay 3 --retry-all-errors --max-time 15 -o /dev/null "$SITE/"
           curl -fsS --retry 10 --retry-delay 3 --retry-all-errors --max-time 15 "$SITE/health/ready"
+          curl -fsS --max-time 15 "$SITE/version" | tee /dev/stderr | grep -qF "\"$TAG\""
+
+  # 시험이나 배포가 실패하거나 시간이 초과돼도 결과를 알린다.
+  notify:
+    needs: [test, deploy]
+    if: always() && github.repository == 'joel10195/aio-03-p3-1team-frontend' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::686255985190:role/jupjup-github-web
+          aws-region: ap-northeast-2
+      - name: 결과 알리기
+        env:
+          TEST: ${{ needs.test.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          SUMMARY: ${{ needs.deploy.outputs.summary }}
+        run: |
+          aws sns publish --topic-arn arn:aws:sns:ap-northeast-2:686255985190:jupjup-alerts \
+            --subject "[jupjup] web CI/CD: test=$TEST deploy=$DEPLOY" \
+            --message "커밋: $GITHUB_SHA
+          시험: $TEST
+          배포: $DEPLOY ${SUMMARY:-(배포 결과 없음: 앞 단계에서 멈췄거나 시간 초과)}
+          실행 기록: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
