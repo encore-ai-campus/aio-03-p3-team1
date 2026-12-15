@@ -1,11 +1,13 @@
 from collections.abc import Mapping
+import re
 
 from app.core.regions import normalized_location
 from app.features.consultations.schemas import ConditionCheck, ConfirmedConditions, Source, Verdict
 
 
 FIELDS = {
-    "gov24": {"age_years", "residence", "income_band", "employment_status", "household_type", "housing_status"},
+    "gov24": {"age_years", "residence", "income_band", "employment_status", "household_type", "housing_status",
+              "education_status", "construction_worker_household", "income_code"},
     "bizinfo": {"location", "industry", "operating_years", "employee_count", "annual_revenue_krw", "annual_revenue_band"},
 }
 NUMBER_FIELDS = {"age_years", "operating_years", "employee_count", "annual_revenue_krw"}
@@ -180,7 +182,14 @@ def support_code_checks(codes: object, conditions: ConfirmedConditions | None) -
 
     income = flags & INCOME_CODES
     if income and income != INCOME_CODES:
-        checks.append(ConditionCheck(field="income_band", status="needs_review", reason="소득 구간 조건이 있어요."))
+        code = profile.get("income_code")
+        if code in INCOME_CODES:
+            checks.append(ConditionCheck(
+                field="income_code", status="match" if code in income else "not_match",
+                reason="입력한 중위소득 구간이 공고 조건에 맞아요." if code in income else "입력한 중위소득 구간이 공고 조건과 달라요.",
+            ))
+        else:
+            checks.append(ConditionCheck(field="income_code", status="needs_review", reason="기준 중위소득 구간을 확인해야 해요."))
 
     personal = flags & PERSONAL_CODES
     if personal and personal != PERSONAL_CODES:
@@ -211,3 +220,22 @@ def verdict_of(checks: list[ConditionCheck]) -> Verdict:
     if any(check.status == "needs_review" for check in checks):
         return "needs_review"
     return "match"
+
+
+def notice_requirement_checks(row: dict, conditions: ConfirmedConditions | None) -> list[ConditionCheck]:
+    """Only recognize explicit requirements in the notice's title and target text."""
+    if row["source"] != "gov24":
+        return []
+    text = " ".join(str(row.get(key) or "") for key in ("title", "target", "summary"))
+    required = {}
+    if re.search(r"건설(?:근로자|노동자).{0,60}자녀", text):
+        required["construction_worker_household"] = ("yes", "본인 또는 부모님의 건설근로자 해당 여부를 확인해야 해요.")
+    if "재학생" in text and not re.search(r"휴학|졸업|수료", text):
+        required["education_status"] = ("enrolled", "재학 중인 학생 대상 공고예요.")
+    profile = conditions.personal if conditions else None
+    checks = []
+    for field, (expected, reason) in required.items():
+        actual = getattr(profile, field, None)
+        status = "needs_review" if not _known(actual) else ("match" if actual == expected else "not_match")
+        checks.append(ConditionCheck(field=field, status=status, reason=reason))
+    return checks

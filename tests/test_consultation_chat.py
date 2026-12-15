@@ -73,12 +73,71 @@ class ChatTestCase(TestCase):
 
 
 class ChatApiTests(ChatTestCase):
+    def test_missing_region_is_asked_and_search_waits_for_answer(self):
+        for question in ("장학금 지원 찾아줘", "우리 동네 구직 지원 찾아줘"):
+            with self.subTest(question=question):
+                self.catalog.calls.clear()
+                prompt = self.send(question, profile=WITHOUT_RESIDENCE)
+                self.assertEqual(prompt["kind"], "clarification")
+                self.assertIn("어느 지역", prompt["message"])
+                self.assertEqual(self.catalog.calls, [])
+                invalid = self.send("음 잘 생각이 안 나요", prompt)
+                self.assertEqual(invalid["kind"], "clarification")
+                self.assertEqual(self.catalog.calls, [])
+                result = self.send("서울 서초구요", invalid)
+                self.assertEqual(result["kind"], "results")
+                self.assertEqual(self.catalog.calls[0][2].personal.residence, "서울 서초구")
+
+    def test_ambiguous_region_requires_province_and_preserves_district(self):
+        for district, province in (("중구", "서울"), ("중구", "부산"), ("강서구", "서울"), ("고성군", "강원")):
+            with self.subTest(district=district, province=province):
+                self.catalog.calls.clear()
+                prompt = self.send(f"{district}에 사는 29세 구직자예요. 구직 지원 찾아줘", profile=WITHOUT_RESIDENCE)
+                self.assertEqual(prompt["kind"], "clarification")
+                self.assertIn("시·도", prompt["message"])
+                self.assertEqual(self.catalog.calls, [])
+                result = self.send(province + "이요", prompt)
+                self.assertEqual(result["kind"], "results")
+                self.assertEqual(self.catalog.calls[0][2].personal.residence, province + " " + district)
+
+    def test_unambiguous_or_saved_region_is_not_asked_again(self):
+        for question, profile, expected in (
+            ("서울 중구 사는 29세 구직자예요. 구직 지원 찾아줘", WITHOUT_RESIDENCE, "서울 중구"),
+            ("구직 지원 찾아줘", PROFILE, "관악구"),
+        ):
+            with self.subTest(question=question):
+                self.catalog.calls.clear()
+                result = self.send(question, profile=profile)
+                self.assertEqual(result["kind"], "results")
+                self.assertEqual(self.catalog.calls[0][2].personal.residence, expected)
+
+    def test_business_region_is_separate_from_residence(self):
+        profile = {"personal": {"residence": "서울 서초구"}, "business": {"industry": "food"}}
+        prompt = self.send("우리 지역 창업 지원 찾아줘", profile=profile)
+        self.assertIn("사업장", prompt["message"])
+        ambiguous = self.send("중구요", prompt)
+        self.assertIn("시·도", ambiguous["message"])
+        self.assertEqual(self.catalog.calls, [])
+        self.send("대전이요", ambiguous)
+        self.assertEqual(self.catalog.calls[0][2].business.location, "대전 중구")
+
+    def test_profile_search_uses_job_topic_when_extractor_returns_no_topic(self):
+        from app.features.consultations.schemas import ConditionDraft, ConfirmedConditions
+        self.client.app.state.consultation_chat.extract = lambda question, saved: ConditionDraft(
+            scope="personal", suggested_conditions=ConfirmedConditions.model_validate(PROFILE),
+            search_topic=None, missing_fields=[], message="",
+        )
+        result = self.send("29살 관악구 구직자예요. 받을 수 있는 혜택이 있나요?")
+        self.assertEqual(result["search_topic"], "구직")
+        self.assertEqual(self.catalog.calls[0][1], "구직")
+
     def test_all_results_reuses_turn_conditions_and_paginates(self):
         self.catalog.total_matches = 24
         turn = self.send("29살 관악구 구직자예요. 구직 지원 찾아줘")
         self.assertEqual(turn["total_count"], 24)
         self.assertEqual(len(turn["result"]["candidates"]), 6)
-        self.assertIn("24건 중 6건", turn["message"])
+        self.assertEqual(turn["review_count"], 24)
+        self.assertIn("6건을 먼저", turn["message"])
         calls = []
 
         def search(**kwargs):

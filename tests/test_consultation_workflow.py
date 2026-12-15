@@ -237,6 +237,7 @@ class ConsultationWorkflowTests(TestCase):
         with (
             patch("builtins.input", side_effect=["1", "1", "1", "2", "n", ""]),
             patch("tests.trace_consultation.Settings", return_value=settings),
+            patch("tests.trace_consultation.AgentModels", return_value=SimpleNamespace(supervise=None, plan_search=None, verify=None)),
             patch("tests.trace_consultation.openai_search_planner", return_value=lambda _source, topic: topic),
             patch("tests.trace_consultation.openai_answer_generator", return_value=lambda _items: "모델 테스트 답변"),
             redirect_stdout(output),
@@ -310,7 +311,7 @@ class ConsultationWorkflowTests(TestCase):
         self.assertEqual(stored["attempt_count"], 2)
         self.assertEqual(stored["retry_error_code"], "DATABASE_UNAVAILABLE")
         self.assertTrue(stored["recovered"])
-        self.assertNotIn("search_query", stored)
+        self.assertEqual(stored["search_query"], "사용자 입력")
 
     def test_unrecovered_specialist_does_not_block_the_other_source(self):
         class UnavailableBusinessCatalog(Catalog):

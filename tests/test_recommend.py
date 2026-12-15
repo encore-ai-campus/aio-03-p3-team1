@@ -34,6 +34,9 @@ class RecommendDatabase(StubDatabase):
             return super().execute(sql, params)
         rows = [row for row in self.imported if row["source"] in params[0]]
         extra = list(params[5:])
+        if "and selected.region = any" in sql:
+            allowed = extra.pop(0)
+            rows = [row for row in rows if row["region"] in allowed]
         if "not selected.is_closed" in sql:
             rows = [row for row in rows if not row["is_closed"]]
         if "selected.region is null or selected.region = any" in sql:
@@ -63,6 +66,25 @@ def seeker(residence="관악구"):
 
 
 class RecommendationTests(TestCase):
+    def test_relevant_job_notice_precedes_earlier_appliance_and_excludes_known_mismatch(self):
+        imported = [
+            notice(1, title="고효율 LED 지원", summary="전기요금 절감", target="개인", region="전국",
+                   application_deadline=date(2026, 12, 16)),
+            notice(2, title="면접 정장 지원", summary="취업 준비 지원", target="개인", region="전국",
+                   application_deadline=date(2026, 12, 30)),
+            notice(3, title="취업 교육", summary="직업 훈련", target="개인", region="전국",
+                   criteria={"age_years": {"min": 65}}),
+        ]
+        conditions = person(residence="관악구", age_years=29, employment_status="seeking")
+        catalog = PostgresBenefitCatalog(RecommendDatabase(imported))
+        for options in ({"recommend": True}, {"restrict_region": True}):
+            page = catalog.search(source="gov24", conditions=conditions, sort="match", page_size=1, **options)
+            self.assertEqual(page.items[0].external_id, "2")
+            self.assertEqual(page.total, 2)
+            self.assertTrue(any("면접" in reason for reason in page.items[0].recommendation_reasons))
+            second = catalog.search(source="gov24", conditions=conditions, sort="match", page_size=1, page=2, **options)
+            self.assertEqual(second.items[0].external_id, "1")
+
     def test_plan_splits_eligible_regions_by_specificity(self):
         plan = plan_recommendation("gov24", seeker(), REGIONS)
         self.assertEqual(set(plan.allowed_regions), {"서울특별시 관악구", "서울특별시", "전국"})
@@ -177,7 +199,7 @@ class SupportCodeTests(TestCase):
     def test_restricted_gender_or_income_needs_review(self):
         checks = support_code_checks(["JA0102", "JA0201", "JA0110=19", "JA0111=39"], person(age_years=29))
         self.assertEqual({check.field: check.status for check in checks}, {
-            "age_years": "match", "gender": "needs_review", "income_band": "needs_review",
+            "age_years": "match", "gender": "needs_review", "income_code": "needs_review",
         })
 
     def test_recommend_drops_age_mismatches_and_reports_matches(self):

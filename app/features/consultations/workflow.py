@@ -3,12 +3,16 @@ from datetime import datetime, timezone
 import logging
 from typing import TYPE_CHECKING, TypedDict
 from uuid import UUID, uuid4
+from time import monotonic
 
 from langgraph.graph import END, START, StateGraph
 
-from app.features.consultations.agents import SearchPlanner, SourceSearchAgent
+from app.features.consultations.agents import AgentResult, SearchPlanner, SourceSearchAgent
 from app.features.consultations.conditions import Scope, consultation_scope, missing_fields, search_topic
 from app.features.consultations.execution import ConsultationExecution, StepSink, WorkflowUnavailable
+from app.features.consultations.decisions import (
+    SearchAssignment, Supervisor, SupervisorPlan, SpecialistPlanner, Verifier, VerificationDecision,
+)
 from app.features.consultations.schemas import (
     AnswerMode,
     Candidate,
@@ -44,6 +48,14 @@ class WorkflowState(TypedDict, total=False):
     missing_fields: list[str]
     response: ConsultationResponse
     step_sink: StepSink | None
+    assignments: dict[Source, SearchAssignment]
+    results: dict[Source, AgentResult]
+    queries: dict[Source, str | None]
+    retry_sources: list[Source]
+    feedback: dict[Source, str]
+    research_counts: dict[Source, int]
+    review_unresolved: bool
+    deadline: float
 
 
 def now() -> datetime:
@@ -54,8 +66,12 @@ def step(
     state: WorkflowState, node: Node, started_at: datetime,
     status: StepStatus = "succeeded", error_code: str | None = None, **summary,
 ) -> list[TraceStep]:
-    return [*state.get("steps", []), TraceStep(
-        task_id=uuid4(), node=node, status=status, started_at=started_at, finished_at=now(),
+    previous = next((item for item in state.get("steps", []) if item.node == node), None)
+    if previous:
+        history = previous.summary.get("rounds", [{key: value for key, value in previous.summary.items() if key != "rounds"}])
+        summary["rounds"] = [*history, dict(summary)]
+    return [*[item for item in state.get("steps", []) if item.node != node], TraceStep(
+        task_id=previous.task_id if previous else uuid4(), node=node, status=status, started_at=started_at, finished_at=now(),
         error_code=error_code, summary=summary,
     )]
 
@@ -125,9 +141,13 @@ class LangGraphConsultationRunner:
     def __init__(
         self, catalog: "PostgresBenefitCatalog", answer_generator: AnswerGenerator | None = None,
         *, search_planner: SearchPlanner | None = None,
+        supervisor: Supervisor | None = None, specialist_planner: SpecialistPlanner | None = None,
+        verifier: Verifier | None = None,
     ):
-        self._personal_agent = SourceSearchAgent(catalog, "gov24", search_planner)
-        self._business_agent = SourceSearchAgent(catalog, "bizinfo", search_planner)
+        self._personal_agent = SourceSearchAgent(catalog, "gov24", search_planner, task_planner=specialist_planner)
+        self._business_agent = SourceSearchAgent(catalog, "bizinfo", search_planner, task_planner=specialist_planner)
+        self._supervisor = supervisor
+        self._verifier = verifier
         self._answer_generator = answer_generator
         graph = StateGraph(WorkflowState)
         graph.add_node("PLAN", tracked("PLAN", self._plan))
@@ -138,16 +158,16 @@ class LangGraphConsultationRunner:
         graph.add_edge(START, "PLAN")
         graph.add_conditional_edges("PLAN", lambda state: "BUSINESS" if state["scope"] == "business" else "PERSONAL",
                                     {"BUSINESS": "BUSINESS", "PERSONAL": "PERSONAL"})
-        graph.add_conditional_edges("PERSONAL", lambda state: state["scope"], {"personal": "VERIFY", "both": "BUSINESS"})
+        graph.add_conditional_edges("PERSONAL", self._after_personal, ["VERIFY", "BUSINESS"])
         graph.add_edge("BUSINESS", "VERIFY")
-        graph.add_edge("VERIFY", "RESPONSE")
+        graph.add_conditional_edges("VERIFY", self._after_verify, ["PERSONAL", "BUSINESS", "RESPONSE"])
         graph.add_edge("RESPONSE", END)
         self._graph = graph.compile()
 
     def __call__(
         self, request_id: UUID, request: ConsultationRequest, *, on_step: StepSink | None = None,
     ) -> ConsultationExecution:
-        result = self._graph.invoke({"request_id": request_id, "request": request, "step_sink": on_step})
+        result = self._graph.invoke({"request_id": request_id, "request": request, "step_sink": on_step, "deadline": monotonic() + 60})
         return ConsultationExecution(result["response"], tuple(result["steps"]), result["latest_source_runs"])
 
     def stream_steps(self, request_id: UUID, request: ConsultationRequest) -> Iterator[TraceStep]:
@@ -158,7 +178,7 @@ class LangGraphConsultationRunner:
     def stream_events(
         self, request_id: UUID, request: ConsultationRequest,
     ) -> Iterator[TraceStep | ConsultationResponse]:
-        inputs = {"request_id": request_id, "request": request}
+        inputs = {"request_id": request_id, "request": request, "deadline": monotonic() + 60}
         for update in self._graph.stream(inputs, stream_mode="updates"):
             for state in update.values():
                 if not state:
@@ -175,11 +195,38 @@ class LangGraphConsultationRunner:
         missing = missing_fields(request.confirmed_conditions, scope)
         agents = {"both": ["gov24", "bizinfo"], "personal": ["gov24"], "business": ["bizinfo"]}[scope]
         topic = request.search_topic if "search_topic" in request.model_fields_set else search_topic(request.question)
+        assignments = {source: SearchAssignment(source=source, query=topic, purpose="확인된 사용자 목적에 맞는 공고 조회") for source in agents}
+        planning_mode = "rules"
+        if self._supervisor:
+            try:
+                plan = SupervisorPlan.model_validate(self._supervisor(request, agents))
+                if len(plan.assignments) != len(agents) or {item.source for item in plan.assignments} != set(agents):
+                    raise ValueError("Supervisor assigned sources outside the request scope")
+                assignments = {item.source: item for item in plan.assignments}
+                planning_mode = "model"
+            except Exception as error:
+                logger.warning("Supervisor decision unavailable (%s)", type(error).__name__)
+                planning_mode = "fallback"
         return {
             "scope": scope, "topic": topic, "missing_fields": missing,
-            "steps": step(state, "PLAN", started, condition_fields=missing, agents=agents),
+            "steps": step(state, "PLAN", started, condition_fields=missing, agents=agents,
+                          planning_mode=planning_mode, handoffs=[item.model_dump(mode="json") for item in assignments.values()]),
             "sources": [], "candidates": [], "latest_source_runs": {}, "database_read_count": 0,
+            "assignments": assignments, "results": {}, "queries": {}, "retry_sources": [],
+            "feedback": {}, "research_counts": {}, "review_unresolved": False,
         }
+
+    @staticmethod
+    def _after_personal(state: WorkflowState) -> str:
+        if (state["scope"] == "both" and "bizinfo" not in state["results"]) or "bizinfo" in state["retry_sources"]:
+            return "BUSINESS"
+        return "VERIFY"
+
+    @staticmethod
+    def _after_verify(state: WorkflowState) -> str:
+        if state["retry_sources"]:
+            return "PERSONAL" if state["retry_sources"][0] == "gov24" else "BUSINESS"
+        return "RESPONSE"
 
     def _personal(self, state: WorkflowState) -> WorkflowState:
         conditions = state["request"].confirmed_conditions
@@ -195,9 +242,17 @@ class LangGraphConsultationRunner:
         self, state: WorkflowState, agent: SourceSearchAgent, node: Node, conditions: ConfirmedConditions | None,
     ) -> WorkflowState:
         started = now()
+        source = "gov24" if node == "PERSONAL" else "bizinfo"
+        assignment = state["assignments"][source]
         result = agent.run(
-            state["topic"], conditions, preplanned="search_topic" in state["request"].model_fields_set,
+            assignment.query, conditions, preplanned="search_topic" in state["request"].model_fields_set,
+            assignment=assignment, feedback=state["feedback"].get(source),
         )
+        results = {**state["results"], source: result}
+        ordered = [results[name] for name in ("gov24", "bizinfo") if name in results]
+        research_counts = dict(state["research_counts"])
+        if source in state["retry_sources"]:
+            research_counts[source] = research_counts.get(source, 0) + 1
         data = result.source
         status: StepStatus = "succeeded"
         if data.search_status == "unavailable":
@@ -206,13 +261,19 @@ class LangGraphConsultationRunner:
             status = "fallback"
         return {
             "database_read_count": state["database_read_count"] + int(result.database_read),
-            "latest_source_runs": {**state["latest_source_runs"], **result.latest_source_runs},
-            "candidates": [*state["candidates"], *result.candidates], "sources": [*state["sources"], data],
+            "latest_source_runs": {key: value for item in ordered for key, value in item.latest_source_runs.items()},
+            "candidates": [candidate for item in ordered for candidate in item.candidates],
+            "sources": [item.source for item in ordered], "results": results,
+            "queries": {**state["queries"], source: result.query},
+            "retry_sources": [name for name in state["retry_sources"] if name != source],
+            "research_counts": research_counts,
             "steps": step(
                 state, node, started, status, data.error_code, candidate_count=data.candidate_count,
                 agent=data.source, planning_mode=result.planning_mode,
                 attempt_count=result.attempt_count, recovered=result.recovered,
                 retry_error_code="DATABASE_UNAVAILABLE" if result.attempt_count > 1 else None,
+                search_query=result.query, decision_reason=result.reasoning,
+                research_count=research_counts.get(source, 0), feedback=state["feedback"].get(source),
             ),
         }
 
@@ -224,17 +285,56 @@ class LangGraphConsultationRunner:
                 sources=tuple(state["sources"]),
             )
         candidates = state["candidates"]
-        return {"steps": step(
-            state, "VERIFY", started, candidate_count=len(candidates),
+        retry_sources = []
+        feedback = dict(state["feedback"])
+        missing = list(state["missing_fields"])
+        action, reasoning, planning_mode = "accept", None, "rules"
+        unresolved = False
+        if self._verifier:
+            try:
+                decision = VerificationDecision.model_validate(self._verifier(
+                    state["request"], candidates, state["sources"], state["queries"],
+                ))
+                action, reasoning, planning_mode = decision.action, decision.reasoning, "model"
+                if action == "research":
+                    requested = {item.source: item for item in decision.research}
+                    if len(requested) != len(decision.research) or not requested:
+                        raise ValueError("Invalid research assignments")
+                    for source in ("gov24", "bizinfo"):
+                        if source not in requested:
+                            continue
+                        result = state["results"].get(source)
+                        if (result and result.source.search_status != "unavailable"
+                                and state["research_counts"].get(source, 0) < 1
+                                and monotonic() < state["deadline"]):
+                            retry_sources.append(source)
+                            feedback[source] = requested[source].feedback
+                    unresolved = len(retry_sources) != len(requested)
+                elif action == "clarify":
+                    valid = {check.field for item in candidates for check in item.checks if check.status == "needs_review"}
+                    missing.extend(field for field in decision.missing_fields if field in valid and field not in missing)
+            except Exception as error:
+                logger.warning("Verifier decision unavailable (%s)", type(error).__name__)
+                planning_mode, unresolved = "fallback", True
+                action, reasoning = "unavailable", "검증 모델의 판단을 완료하지 못했어요."
+        error_code = ("VERIFIER_UNAVAILABLE" if planning_mode == "fallback" else "RESEARCH_LIMIT_REACHED") if unresolved else None
+        return {"retry_sources": retry_sources, "feedback": feedback, "missing_fields": missing,
+                "review_unresolved": unresolved, "steps": step(
+            state, "VERIFY", started, "fallback" if unresolved else "succeeded", error_code,
+            candidate_count=len(candidates),
             match_count=sum(item.verdict == "match" for item in candidates),
             not_match_count=sum(item.verdict == "not_match" for item in candidates),
             needs_review_count=sum(item.verdict == "needs_review" for item in candidates),
+            planning_mode=planning_mode, review_action=action, decision_reason=reasoning,
+            handoffs=[{"source": source, "feedback": feedback[source]} for source in retry_sources],
+            research_limited=unresolved,
+            research_resolved=bool(state["research_counts"]) and action == "accept" and not unresolved,
         )}
 
     def _respond(self, state: WorkflowState) -> WorkflowState:
         started = now()
         sources = state["sources"]
-        candidates = state["candidates"][:6]
+        candidates = sorted(state["candidates"], key=lambda item: {"match": 0, "needs_review": 1, "not_match": 2}[item.verdict])[:6]
         answer = None
         attempted = bool(self._answer_generator and candidates)
         if attempted:
@@ -244,15 +344,18 @@ class LangGraphConsultationRunner:
                 logger.warning("Consultation answer generation failed (%s)", type(error).__name__)
         mode: AnswerMode = "rag" if answer else "template"
         fallback = attempted and mode == "template"
-        partial = any(source.search_status == "unavailable" or source.freshness == "previous" for source in sources)
+        partial = state["review_unresolved"] or any(source.search_status == "unavailable" or source.freshness == "previous" for source in sources)
         answer = "\n".join([*source_warnings(sources), answer]) if answer else template_answer(candidates, sources)
         if candidates and state["topic"] is None:
             answer = "질문에서 구체적인 지원 분야를 확인하기 어려워 참고할 공고를 보여드려요.\n" + answer
+        if state["review_unresolved"]:
+            answer = "검색 검증을 충분히 완료하지 못했어요. 확인된 자료와 추가 확인이 필요한 부분을 안내해 드려요.\n" + answer
         return {
             "steps": step(state, "RESPONSE", started, "fallback" if fallback else "succeeded", fallback_used=fallback),
             "response": ConsultationResponse(
                 request_id=state["request_id"], status="partial" if partial else "completed",
                 answer=answer, answer_mode=mode,
                 candidates=candidates, sources=sources, missing_fields=state["missing_fields"],
+                search_queries=state["queries"],
             ),
         }

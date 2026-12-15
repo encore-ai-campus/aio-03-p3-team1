@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from app.core.regions import NATIONWIDE, eligible_notice_regions, normalized_location
 from app.features.benefits.matching import condition_location
 from app.features.consultations.schemas import ConditionCheck, ConfirmedConditions, Source
+from app.features.benefits.queries import consultation_search_terms
 
 
 # gov24 사용자구분 values that a person or household can apply for.
@@ -19,7 +20,7 @@ PERSONAL_TARGETS = ("개인", "가구")
 KEYWORDS = {
     "gov24": {
         "employment_status": {
-            "seeking": ("구직", "취업", "일자리", "면접"),
+            "seeking": ("구직", "취업", "일자리", "면접", "직업훈련", "직업 훈련"),
             "student": ("학생", "장학", "학자금"),
             "working": ("근로자", "재직", "직장인"),
         },
@@ -108,3 +109,26 @@ def recommendation_checks(plan: Recommendation, row: dict, *, include_review: bo
     if include_review:
         checks.append(ConditionCheck(field="original", status="needs_review", reason="공고 원문의 세부 조건을 확인해 주세요."))
     return checks
+
+
+def relevance_score(plan: Recommendation, row: dict, query: str | None) -> int:
+    words = consultation_search_terms(query) if query else plan.keywords
+    title = (row.get("title") or "").casefold()
+    category = (row.get("category") or "").casefold()
+    summary = (row.get("summary") or "").casefold()
+    return sum(
+        6 * (word.casefold() in title) + 3 * (word.casefold() in category) + (word.casefold() in summary)
+        for word in words
+    )
+
+
+def recommendation_reasons(plan: Recommendation, row: dict, query: str | None, checks: list[ConditionCheck]) -> list[str]:
+    words = consultation_search_terms(query) if query else plan.keywords
+    title = row.get("title") or ""
+    summary = row.get("summary") or ""
+    matched = [word for word in words if word.casefold() in (title + " " + summary + " " + (row.get("category") or "")).casefold()]
+    reasons = []
+    if matched:
+        reasons.append("공고 제목·내용에 " + "·".join(matched[:3]) + " 관련 내용이 있어요.")
+    reasons.extend(check.reason for check in checks if check.status == "match" and check.field != "target")
+    return list(dict.fromkeys(reasons))[:3]

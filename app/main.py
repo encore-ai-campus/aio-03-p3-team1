@@ -19,6 +19,8 @@ from app.features.benefits.routes import router as benefits_router
 from app.features.consultations.answer import openai_answer_generator, openai_search_planner
 from app.features.consultations.chat import ConsultationChat
 from app.features.consultations.intake import openai_condition_draft
+from app.features.consultations.locations import extract_region_reply
+from app.features.consultations.decisions import AgentModels
 from app.features.consultations.execution import ConsultationRunner
 from app.features.consultations.repository import ConsultationRepository, PostgresConsultationRepository
 from app.features.consultations.routes import router as consultations_router
@@ -75,15 +77,20 @@ def create_app(
     app.state.admin = PostgresAdminRepository(database)
     app.state.admin_user_ids = frozenset(settings.admin_user_ids)
     if runner is None and (settings.database_url is not None or benefits is not None):
+        agent_models = AgentModels(settings) if settings.openai_api_key and settings.openai_model else None
         runner = LangGraphConsultationRunner(
             app.state.benefits, openai_answer_generator(settings),
             search_planner=openai_search_planner(settings),
+            supervisor=agent_models.supervise if agent_models else None,
+            specialist_planner=agent_models.plan_search if agent_models else None,
+            verifier=agent_models.verify if agent_models else None,
         )
     consultation_repo = PostgresConsultationRepository(database) if repository is None else repository
     app.state.consultations = ConsultationService(consultation_repo, runner)
     app.state.consultation_chat = ConsultationChat(
         consultation_repo, app.state.consultations,
         lambda question, conditions: openai_condition_draft(settings, question, conditions),
+        lambda message, pending: extract_region_reply(settings, message, pending),
     )
     app.add_middleware(
         CORSMiddleware,

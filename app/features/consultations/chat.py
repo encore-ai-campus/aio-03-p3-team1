@@ -19,6 +19,13 @@ from app.features.consultations.schemas import (
     ConsultationRequest, ConsultationScope, PersonalConditions, SourceResult,
 )
 from app.features.consultations.service import ConsultationService
+from app.core.region_catalog import region_catalog
+from app.features.consultations.locations import fallback_mentions
+from app.features.consultations.schemas import RegionMentions
+from app.features.consultations.dialogue import (
+    GOALS, BUSINESS_GOALS, ROLE_TOPICS, REQUIREMENT_QUESTIONS,
+    chosen_topic, introduction_only, requirement_answer,
+)
 
 
 LOCAL_REQUEST = re.compile(r"(?:우리|내|사는|거주|사업장)\s*(?:동네|지역|주변|근처)|지역\s*맞춤|내\s*주변")
@@ -62,9 +69,9 @@ FIELD_QUESTIONS: dict[str, tuple[str, list[ChatChoice]]] = {
     ]),
 }
 FIELD_ANSWERS = {
-    "employment_status": (("seeking", r"구직|취준|취업\s*준비|백수|무직"), ("working", r"재직|직장|회사|근무"),
-                          ("student", r"학생|재학")),
-    "industry": (("food", r"음식|식당|카페|요식"), ("retail", r"소매|판매|가게|상점"), ("other", r"기타|그\s*외|다른")),
+    "employment_status": (("seeking", r"구직(?:자|중)?|취준생|취업준비중|백수|무직"), ("working", r"재직(?:자|중)?|직장인|근무중"),
+                          ("student", r"(?:대|고등|중|초등)?학생|재학중")),
+    "industry": (("food", r"음식점(?:업)?|식당|카페|요식업"), ("retail", r"소매업|판매업|상점"), ("other", r"기타(?:업종)?")),
 }
 PendingField = Literal["age_years", "employment_status", "industry"]
 
@@ -76,7 +83,7 @@ def field_reply(field: str, message: str):
         match = re.fullmatch(r"(?:만)?(\d{1,3})(?:살|세)?(?:이에요|예요|입니다|이요|요)?[.!?]*", text)
         return int(match[1]) if match and int(match[1]) <= 120 else None
     for value, expression in FIELD_ANSWERS[field]:
-        if re.search(expression, text):
+        if re.fullmatch(rf"(?:{expression})(?:이에요|예요|입니다|이야|이요|요)?[.!?]*", text):
             return value
     return None
 
@@ -104,6 +111,12 @@ class TurnContext(BaseModel):
     selected: int | None = None
     pending_detail: Detail | None = None
     last_detail: Detail | None = None
+    pending_requirement: str | None = None
+    requirements_asked: list[str] = Field(default_factory=list)
+    broad_search: bool = False
+    region_query: str | None = None
+    region_candidates: list[str] = Field(default_factory=list)
+    search_queries: dict[str, str | None] = Field(default_factory=dict)
 
 
 class TurnState(TypedDict, total=False):
@@ -144,10 +157,13 @@ def region_reply(message: str) -> str | None:
 
 
 class ConsultationChat:
-    def __init__(self, repository: ConsultationRepository, service: ConsultationService, extract: DraftExtractor):
+    def __init__(self, repository: ConsultationRepository, service: ConsultationService, extract: DraftExtractor,
+                 extract_region: Callable[[str, str], RegionMentions] | None = None):
         self.repository = repository
         self.service = service
         self.extract = extract
+        self.extract_region = extract_region or fallback_mentions
+        self.regions = region_catalog()
         graph = StateGraph(TurnState)
         graph.add_node("intake", self._intake)
         graph.add_node("region_reply", self._region_reply)
@@ -157,12 +173,15 @@ class ConsultationChat:
         graph.add_node("search", self._search)
         graph.add_node("follow_up", self._follow_up)
         graph.add_node("result_count", self._result_count)
+        graph.add_node("requirement_reply", self._requirement_reply)
         graph.add_conditional_edges(
-            START, self._route, ["intake", "region_reply", "field_reply", "follow_up", "result_count"],
+            START, self._route, ["intake", "region_reply", "field_reply", "follow_up", "result_count", "requirement_reply"],
         )
         for node in ("intake", "region_reply", "field_reply"):
             graph.add_edge(node, "ask")
         graph.add_conditional_edges("ask", self._after_conditions, ["clarify", "search"])
+        graph.add_conditional_edges("requirement_reply", lambda state: "clarify" if state["context"].pending_requirement else "search",
+                                    ["clarify", "search"])
         for node in ("clarify", "search", "follow_up", "result_count"):
             graph.add_edge(node, END)
         self.graph = graph.compile()
@@ -203,12 +222,20 @@ class ConsultationChat:
     def _route(state: TurnState) -> str:
         context = state["context"]
         text = "".join(state["payload"].message.split())
+        if context.needs_topic:
+            return "intake"
+        if context.pending_requirement:
+            return "intake" if NEW_REQUEST.search(text) and not SKIP_ALL.search(text) else "requirement_reply"
         if context.pending_field:
             message = state["payload"].message
+            if NEW_REQUEST.search(text) and not SKIP_ALL.search(text):
+                return "intake"
             if SKIP_ALL.search(text) or field_reply(context.pending_field, message) is not None \
                     or not NEW_REQUEST.search(text):
                 return "field_reply"
         if context.pending_region:
+            if NEW_REQUEST.search(text) and not region_reply(state["payload"].message) and not SKIP_REGION.search(text):
+                return "intake"
             if region_reply(state["payload"].message) or not re.search(r"찾아|추천|검색", text) or SKIP_REGION.search(text):
                 return "region_reply"
         if state["payload"].previous_turn_id:
@@ -230,8 +257,43 @@ class ConsultationChat:
         if scope == "both" and not MIXED_REQUEST.search(message):
             scope = "business"
         context = TurnContext(conditions=draft.suggested_conditions, topic=draft.search_topic, scope=scope)
-        if context.topic in ("우리", "동네", "우리동네", "주변", "근처", "전국"):
+        if state["context"].needs_topic and state["context"].pending_region:
+            context.pending_region = state["context"].pending_region
+            context.region_query = state["context"].region_query
+            context.region_candidates = state["context"].region_candidates
+        mentions = draft.location_mentions
+        if not mentions.residence and not mentions.business:
+            mentions = fallback_mentions(message)
+        for field, query in (("residence", mentions.residence), ("location", mentions.business)):
+            if query and "".join(query.split()) in "".join(message.split()):
+                self._resolve_region(context, query, field)
+        if not context.pending_region:
+            field = "location" if scope == "business" else "residence"
+            value = getattr(context.conditions.business if field == "location" else context.conditions.personal, field, None)
+            if value and value != "unknown":
+                self._resolve_region(context, value, field)
+        context.broad_search = "전체적으로" in message
+        if state["context"].needs_topic and context.broad_search:
+            context.scope = state["context"].scope
+        topic = chosen_topic(message)
+        if topic:
+            context.topic = topic
+        if context.topic in ("우리", "동네", "우리동네", "주변", "근처", "전국", *ROLE_TOPICS):
             context.topic = None
+        topic_reply = state["context"].needs_topic and re.fullmatch(
+            r"(?:구직|취업|장학|주거|창업|생활비|의료)", message.strip()
+        )
+        if introduction_only(message) and not topic_reply:
+            context.needs_topic = True
+            context.topic = None
+            return {"context": context}
+        if context.broad_search:
+            context.topic = None
+        if not context.broad_search and context.topic is None and scope == "personal" and context.conditions.personal:
+            status = context.conditions.personal.employment_status
+            context.topic = "구직" if status == "seeking" else None
+        if context.pending_region:
+            return {"context": context}
         context.pending_region = "location" if scope == "business" else "residence"
         place = region_value(context)
         if "전국" in message:
@@ -246,8 +308,23 @@ class ConsultationChat:
             context.pending_region = None
         return {"context": context}
 
-    @staticmethod
-    def _region_reply(state: TurnState) -> dict:
+    def _resolve_region(self, context: TurnContext, query: str, field: str) -> None:
+        candidates = self.regions.candidates(query)
+        context.pending_region = field
+        context.region_query = query
+        context.region_candidates = candidates
+        explicit_area = query.endswith(("시", "군", "구", "읍", "면", "동")) or any(
+            query.startswith(name) for name in MUNICIPALITY_NAMES
+        )
+        if len(candidates) == 1 and explicit_area:
+            set_region(context, self.regions.confirmed_value(query, candidates[0]))
+            context.pending_region = None
+            context.region_candidates = []
+            context.region_query = None
+        else:
+            set_region(context, None)
+
+    def _region_reply(self, state: TurnState) -> dict:
         context = state["context"].model_copy(deep=True)
         message = state["payload"].message
         if SKIP_ALL.search("".join(message.split())):
@@ -256,14 +333,16 @@ class ConsultationChat:
             set_region(context, None)
             context.pending_region = None
         else:
-            value = region_reply(message)
+            mentions = self.extract_region(message, context.pending_region)
+            value = mentions.business if context.pending_region == "location" else mentions.residence
+            if value and "".join(value.split()) not in "".join(message.split()):
+                value = None
             if value:
-                previous = region_value(context)
-                if previous in SHARED_LOCALITY_NAMES and value in MUNICIPALITY_NAMES:
-                    value = f"{value} {previous}"
-                set_region(context, value)
-                if value not in SHARED_LOCALITY_NAMES:
-                    context.pending_region = None
+                if context.region_query and value in MUNICIPALITY_NAMES:
+                    combined = f"{value} {context.region_query}"
+                    reverse = f"{value} {context.region_query}" if context.region_query not in MUNICIPALITY_NAMES else f"{context.region_query} {value}"
+                    value = combined if self.regions.candidates(combined) else reverse
+                self._resolve_region(context, value, context.pending_region)
         return {"context": context}
 
     @staticmethod
@@ -315,13 +394,29 @@ class ConsultationChat:
         context = state["context"]
         choices: list[ChatChoice] = []
         if context.needs_topic:
-            message = "어떤 지원을 찾고 계세요? 구직, 주거, 창업처럼 궁금한 분야를 알려주세요."
+            message = "말씀해 주신 상황을 기억했어요. 어떤 도움이 가장 필요하세요?"
+            choices = BUSINESS_GOALS if context.scope == "business" else GOALS
+        elif context.pending_requirement:
+            message, options = REQUIREMENT_QUESTIONS[context.pending_requirement]
+            choices = [*options, ChatChoice(label="잘 모르겠어요", message="잘 모르겠어요"), SHOW_NOW]
         elif context.pending_field:
             message, options = FIELD_QUESTIONS[context.pending_field]
             choices = [*options, SHOW_NOW]
         else:
             message = region_question(context)
-            if region_value(context) not in SHARED_LOCALITY_NAMES:
+            if context.region_query:
+                if context.region_candidates:
+                    message = (
+                        f"‘{context.region_query}’에 해당하는 지역이 여러 곳이에요. 어느 시·도의 지역인지 확인해 주세요."
+                        if len(context.region_candidates) > 1 else
+                        f"‘{context.region_query}’는 아래 지역을 말씀하시나요? 맞는 지역을 선택하거나 시·군·구를 알려주세요."
+                    )
+                    choices = [ChatChoice(label=place, message=place) for place in context.region_candidates[:6]]
+                else:
+                    message = f"‘{context.region_query}’의 지역을 데이터에서 확인하지 못했어요. 시·도와 시·군·구를 함께 알려주세요."
+                    choices = []
+                choices = [*choices, SHOW_NOW]
+            elif region_value(context) not in SHARED_LOCALITY_NAMES:
                 choices = [*REGION_CHOICES, SHOW_NOW]
             else:
                 choices = [SHOW_NOW]
@@ -331,19 +426,53 @@ class ConsultationChat:
 
     def _search(self, state: TurnState) -> dict:
         context = state["context"]
+        if not context.broad_search and context.topic is None and context.scope == "personal" and context.conditions.personal:
+            if context.conditions.personal.employment_status == "seeking":
+                context.topic = "구직"
         result = self.service.submit(state["user_id"], ConsultationRequest(
             question=state["payload"].message, confirmed_conditions=context.conditions,
             search_topic=context.topic, scope=context.scope,
         ))
         result.candidates = result.candidates[:6]
+        context = context.model_copy(update={"candidates": result.candidates, "sources": result.sources, "search_queries": result.search_queries})
+        if not context.skip_questions and len(context.requirements_asked) < 2:
+            fields = [
+                check.field for item in result.candidates for check in item.checks
+                if check.status == "needs_review" and check.field in REQUIREMENT_QUESTIONS
+                and check.reason != "공고 원문의 세부 조건을 확인해 주세요."
+            ]
+            field = next((field for field in fields if field not in context.requirements_asked
+                          and condition_value(context, "personal", field) in (None, "", "unknown")), None)
+            if field:
+                context.pending_requirement = field
+                context.requirements_asked = [*context.requirements_asked, field]
+                return {"context": context, **self._clarify({**state, "context": context})}
         total = sum(source.candidate_count for source in result.sources)
-        count_message = f"검색 조건에 맞는 공고 총 {total}건 중 {len(result.candidates)}건을 먼저 보여드려요."
+        recommended = sum(source.recommended_count for source in result.sources)
+        review = max(0, total - recommended)
+        count_message = f"기본 조건이 맞는 추천 {recommended}건 · 추가 확인이 필요한 후보 {review}건이에요. 이 중 {len(result.candidates)}건을 먼저 보여드려요."
         if any(source.search_status == "unavailable" for source in result.sources):
             count_message = "조회 가능한 출처 기준으로 " + count_message
-        return {"context": context.model_copy(update={"candidates": result.candidates, "sources": result.sources}), "response": ChatTurnResponse(
+        return {"context": context, "response": ChatTurnResponse(
             turn_id=uuid4(), kind="results", message=count_message + "\n" + result.answer, result=result,
             total_count=total, result_scope=context.scope, search_topic=context.topic,
+            recommended_count=recommended, review_count=review,
         )}
+
+    @staticmethod
+    def _requirement_reply(state: TurnState) -> dict:
+        context = state["context"].model_copy(deep=True)
+        message = state["payload"].message
+        field = context.pending_requirement
+        if SKIP_ALL.search(message):
+            context.skip_questions = True
+        elif not re.search(r"모르|몰라", message):
+            value = requirement_answer(field, message)
+            if value is None:
+                return {"context": context}
+            set_condition(context, "personal", field, value)
+        context.pending_requirement = None
+        return {"context": context}
 
     @staticmethod
     def _result_count(state: TurnState) -> dict:

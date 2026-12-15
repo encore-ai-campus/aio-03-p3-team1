@@ -2,9 +2,10 @@ import re
 
 from app.core.database import Database
 from app.core.regions import eligible_notice_regions
-from app.features.benefits.matching import assess_conditions, condition_location, location_rank_token
+from app.features.benefits.matching import assess_conditions, condition_location, location_rank_token, notice_requirement_checks, verdict_of
 from app.features.benefits.recommend import (
     PERSONAL_TARGETS, Recommendation, merge_recommendation_checks, plan_recommendation,
+    recommendation_reasons, relevance_score,
 )
 from app.features.benefits.queries import (
     IMPORTED_NOTICES,
@@ -63,10 +64,13 @@ def _source_result(snapshot: dict, count: int) -> SourceResult:
 
 def _benefit(
     row: dict, snapshot: dict, conditions: ConfirmedConditions | None, plan: Recommendation | None = None,
+    query: str | None = None,
 ) -> BenefitItem:
     source = row["source"]
     criteria = row["criteria"]
     verdict, checks = assess_conditions(source, criteria if isinstance(criteria, (dict, list)) else {}, conditions)
+    checks.extend(notice_requirement_checks(row, conditions))
+    verdict = verdict_of(checks)
     if plan is not None:
         # Add what the recommendation itself checked (region, target) to the notice's own checks.
         checks = merge_recommendation_checks(plan, row, checks)
@@ -76,6 +80,7 @@ def _benefit(
         benefit_id=make_benefit_id(source, row["external_id"]), kind=KIND_BY_SOURCE[source],
         collected_at=row.get("published_at") or snapshot["published_at"],
         freshness=freshness, verdict=verdict, checks=checks,
+        recommendation_reasons=recommendation_reasons(plan, row, query, checks) if plan else [],
     )
 
 
@@ -181,6 +186,9 @@ class PostgresBenefitCatalog:
                         f"select selected.source, count(*) {notices} group by selected.source", params,
                     ).fetchall()
                 }
+                if plan is None and restrict_region and source and conditions:
+                    plan = plan_recommendation(source, conditions, [])
+                    # Region filtering was already applied above using actual notice regions.
                 if plan is None:
                     rows = connection.execute(select + " limit %s offset %s", (*params, *sort_params, page_size, offset)).fetchall()
                     items = [_benefit(row, snapshots[row["source"]], conditions, plan) for row in rows]
@@ -188,18 +196,29 @@ class PostgresBenefitCatalog:
                     # Verdicts are computed in Python, so judge every candidate (about a thousand at most),
                     # put matches first while keeping the SQL order within each verdict, then paginate.
                     rows = connection.execute(select, (*params, *sort_params)).fetchall()
-                    judged = [_benefit(row, snapshots[row["source"]], conditions, plan) for row in rows]
-                    judged.sort(key=lambda item: VERDICT_RANK[item.verdict])
-                    if match_filter:
-                        judged = [item for item in judged if item.verdict == "match"]
-                        counts = {}
-                        for item in judged:
-                            counts[item.source] = counts.get(item.source, 0) + 1
+                    pairs = [
+                        (row, _benefit(row, snapshots[row["source"]], conditions, plan, query))
+                        for row in rows if not restrict_region or not row["is_closed"]
+                    ]
+                    pairs = [(row, item) for row, item in pairs if item.verdict != "not_match"]
+                    if sort == "match" or recommend:
+                        pairs.sort(key=lambda pair: (-relevance_score(plan, pair[0], query), VERDICT_RANK[pair[1].verdict]))
+                    judged = [item for _, item in pairs]
+                    if verdict is not None:
+                        judged = [item for item in judged if item.verdict == verdict]
+                    counts = {}
+                    for item in judged:
+                        counts[item.source] = counts.get(item.source, 0) + 1
                     items = judged[offset:offset + page_size]
         return BenefitPage(
             items=items, total=sum(counts.values()), page=page, page_size=page_size,
-            sources=[_source_result(snapshot, counts.get(src, 0)) for src, snapshot in snapshots.items()],
+            sources=[_source_result(snapshot, counts.get(src, 0)).model_copy(update={
+                "recommended_count": sum(item.source == src and item.verdict == "match" for item in judged) if plan is not None else 0,
+                "review_count": sum(item.source == src and item.verdict == "needs_review" for item in judged) if plan is not None else counts.get(src, 0),
+            }) for src, snapshot in snapshots.items()],
             latest_source_runs={src: snapshot["latest_run_id"] for src, snapshot in snapshots.items() if snapshot["latest_run_id"]},
+            recommended_count=sum(item.verdict == "match" for item in judged) if plan is not None else 0,
+            review_count=sum(item.verdict == "needs_review" for item in judged) if plan is not None else sum(counts.values()),
         )
 
     def get(self, benefit_id: str, conditions: ConfirmedConditions | None = None) -> BenefitItem | None:

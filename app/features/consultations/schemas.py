@@ -43,6 +43,9 @@ class PersonalConditions(RequestModel):
     employment_status: StrictStr | None = None
     household_type: StrictStr | None = None
     housing_status: StrictStr | None = None
+    education_status: StrictStr | None = None
+    construction_worker_household: StrictStr | None = None
+    income_code: StrictStr | None = None
 
 
 class BusinessConditions(RequestModel):
@@ -66,12 +69,18 @@ class ConsultationRequest(RequestModel):
     scope: ConsultationScope | None = None
 
 
+class RegionMentions(BaseModel):
+    residence: str | None = None
+    business: str | None = None
+
+
 class ConditionDraft(BaseModel):
     scope: ConsultationScope
     suggested_conditions: ConfirmedConditions
     missing_fields: list[str]
     message: str
     search_topic: SearchTopic | None = None
+    location_mentions: RegionMentions = Field(default_factory=RegionMentions)
 
 
 class SourceResult(BaseModel):
@@ -82,6 +91,8 @@ class SourceResult(BaseModel):
     collected_at: UtcDatetime | None = None
     freshness: Freshness
     error_code: str | None = None
+    recommended_count: int = 0
+    review_count: int = 0
 
 
 class ConditionCheck(BaseModel):
@@ -103,6 +114,7 @@ class Candidate(BaseModel):
     apply_method: str | None = None
     target: str | None = None
     summary: str | None = None
+    recommendation_reasons: list[str] = Field(default_factory=list)
 
 
 class ConsultationResponse(BaseModel):
@@ -113,6 +125,7 @@ class ConsultationResponse(BaseModel):
     sources: list[SourceResult]
     candidates: list[Candidate]
     missing_fields: list[str]
+    search_queries: dict[Source, str | None] = Field(default_factory=dict)
 
 
 class ChatTurnRequest(RequestModel):
@@ -138,6 +151,8 @@ class ChatTurnResponse(BaseModel):
     total_count: int | None = None
     result_scope: ConsultationScope | None = None
     search_topic: str | None = None
+    recommended_count: int | None = None
+    review_count: int | None = None
 
 
 class TraceStep(BaseModel):

@@ -14,6 +14,7 @@ from app.features.consultations.schemas import (
     ConfirmedConditions,
     PersonalConditions,
     SearchTopic,
+    RegionMentions,
 )
 
 
@@ -45,6 +46,7 @@ class DraftExtraction(BaseModel):
     conditions: ProposedConditions
     search_topic: SearchTopic | None
     scope: Literal["personal", "both"]
+    locations: RegionMentions = Field(default_factory=RegionMentions)
 
 
 def openai_condition_draft(
@@ -63,6 +65,9 @@ def openai_condition_draft(
                         "자신에 대해 명시한 사실만 추출하고 나머지는 null로 두세요. 출생연도만 있으면 "
                         "만 나이를 추정하지 말고 age_years는 null로 두세요. 학교나 직장 위치를 "
                         "거주지로 추정하지 말고, 거주지와 사업장 소재지는 구분하세요. 지역은 입력에 "
+                        "locations.residence와 locations.business에는 각각 실제 거주지와 본인 사업장으로 "
+                        "명시된 지명 표현을 입력 그대로 추출하세요. 송도처럼 약칭이면 송도만 추출하고 "
+                        "인천 같은 상위 지역을 추측해서 추가하지 마세요. 학교·직장·방문지는 제외하세요. "
                         "나온 지명을 그대로 사용하세요. 학생이면서 구직 중처럼 단일 선택이 어렵다면 "
                         "employment_status는 unknown으로 두세요. 소득·주택 소유는 추정하지 마세요. "
                         "search_topic은 장학금, 구직, 직업훈련처럼 사용자가 찾는 혜택을 나타내는 "
@@ -82,9 +87,9 @@ def openai_condition_draft(
             if response.status == "completed" and response.output_parsed is not None:
                 extraction = response.output_parsed
                 suggested = merge_conditions(question, confirmed, extraction.conditions)
-                return condition_draft(
-                    extraction.scope, suggested, extraction.search_topic,
-                )
+                draft = condition_draft(extraction.scope, suggested, extraction.search_topic)
+                draft.location_mentions = getattr(extraction, "locations", RegionMentions())
+                return draft
         except (OpenAIError, ValueError) as error:
             logger.warning("Consultation intake fell back to rules (%s)", type(error).__name__)
     return prepare_conditions(question, confirmed)

@@ -18,8 +18,7 @@ class ConsultationRepository(Protocol):
     def trace(self, request_id: UUID, user_id: UUID) -> ConsultationTrace | None: ...
 
 
-# One row per node: a running row is replaced by the node's result, and a finished row is never
-# overwritten, so live writes and the final trace write can repeat without duplicating steps.
+# Keep the latest execution of each node. Earlier rounds remain in its sanitized summary.
 UPSERT_STEP = """
     insert into public.consultation_steps (
         id, consultation_id, node, status, started_at, finished_at, error_code, summary
@@ -27,7 +26,7 @@ UPSERT_STEP = """
     on conflict (consultation_id, node) do update
        set id = excluded.id, status = excluded.status, started_at = excluded.started_at,
            finished_at = excluded.finished_at, error_code = excluded.error_code, summary = excluded.summary
-     where public.consultation_steps.status = 'running'
+     where excluded.started_at >= public.consultation_steps.started_at
 """
 
 
@@ -40,7 +39,7 @@ def step_row(request_id: UUID, step: TraceStep) -> tuple:
 
 def trace_summary(summary: dict) -> dict:
     result = {}
-    for key in ("candidate_count", "match_count", "not_match_count", "needs_review_count", "attempt_count"):
+    for key in ("candidate_count", "match_count", "not_match_count", "needs_review_count", "attempt_count", "research_count"):
         value = summary.get(key)
         if type(value) is int and value >= 0:
             result[key] = value
@@ -48,13 +47,31 @@ def trace_summary(summary: dict) -> dict:
         value = summary.get(key)
         if isinstance(value, list) and all(isinstance(item, str) for item in value):
             result[key] = value
-    for key in ("fallback_used", "recovered"):
+    for key in ("fallback_used", "recovered", "research_limited", "research_resolved"):
         if isinstance(summary.get(key), bool):
             result[key] = summary[key]
     if summary.get("agent") in ("gov24", "bizinfo"):
         result["agent"] = summary["agent"]
     if summary.get("planning_mode") in ("model", "rules", "fallback"):
         result["planning_mode"] = summary["planning_mode"]
+    if summary.get("review_action") in ("accept", "research", "clarify", "unavailable"):
+        result["review_action"] = summary["review_action"]
+    for key, limit in (("search_query", 60), ("decision_reason", 300), ("feedback", 300)):
+        if isinstance(summary.get(key), str):
+            result[key] = summary[key][:limit]
+    handoffs = summary.get("handoffs")
+    if isinstance(handoffs, list):
+        result["handoffs"] = [
+            {key: value for key, value in item.items()
+             if key in ("source", "query", "purpose", "feedback") and (value is None or isinstance(value, str))}
+            for item in handoffs[:2] if isinstance(item, dict) and item.get("source") in ("gov24", "bizinfo")
+        ]
+    rounds = summary.get("rounds")
+    if isinstance(rounds, list):
+        result["rounds"] = [
+            trace_summary({key: value for key, value in item.items() if key != "rounds"})
+            for item in rounds[:3] if isinstance(item, dict)
+        ]
     if summary.get("retry_error_code") == "DATABASE_UNAVAILABLE":
         result["retry_error_code"] = summary["retry_error_code"]
     agents = summary.get("agents")

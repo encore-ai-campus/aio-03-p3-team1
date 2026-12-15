@@ -13,6 +13,7 @@ from app.core.database import Database, DatabaseUnavailable
 from app.features.benefits.repository import PostgresBenefitCatalog
 from app.features.benefits.schemas import KIND_BY_SOURCE, BenefitItem, BenefitPage, make_benefit_id
 from app.features.consultations.agents import MAX_LOOKUP_ATTEMPTS
+from app.features.consultations.decisions import AgentModels
 from app.features.consultations.answer import openai_answer_generator, openai_search_planner
 from app.features.consultations.conditions import prepare_conditions
 from app.features.consultations.execution import WorkflowUnavailable
@@ -90,6 +91,13 @@ def print_step(number: int, step: TraceStep) -> None:
         details.append(f"재시도 원인 {step.summary['retry_error_code']}")
     if step.summary.get("recovered"):
         details.append("재조회 후 검증 통과")
+    if step.summary.get("research_resolved"):
+        details.append("재검색 후 검증 통과")
+    for key, label in (("decision_reason", "판단"), ("feedback", "검증 요청"),
+                       ("search_query", "검색어"), ("review_action", "검증 결정"),
+                       ("research_count", "재검색 횟수"), ("handoffs", "작업 전달")):
+        if step.summary.get(key) is not None:
+            details.append(f"{label} {step.summary[key]}")
     if step.error_code:
         details.append(f"오류 {step.error_code}")
     if step.finished_at:
@@ -202,7 +210,13 @@ def main(argv: list[str] | None = None) -> int:
     mode = "실제 공고 읽기 전용" if args.database else "예시 공고"
     answer_mode = f"OpenAI {settings.openai_model}" if args.model else "규칙 기반 계획과 기본 답변"
     print(f"START | {mode} | {answer_mode}", flush=True)
-    runner = LangGraphConsultationRunner(catalog, answer, search_planner=planner)
+    models = AgentModels(settings) if args.model else None
+    runner = LangGraphConsultationRunner(
+        catalog, answer, search_planner=planner,
+        supervisor=models.supervise if models else None,
+        specialist_planner=models.plan_search if models else None,
+        verifier=models.verify if models else None,
+    )
     try:
         for number, event in enumerate(runner.stream_events(uuid4(), request), start=1):
             if isinstance(event, TraceStep):

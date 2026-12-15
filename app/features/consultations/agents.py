@@ -11,6 +11,7 @@ from app.core.database import DatabaseUnavailable
 from app.features.benefits.repository import PostgresBenefitCatalog
 from app.features.benefits.schemas import BenefitPage
 from app.features.consultations.schemas import Candidate, ConfirmedConditions, Source, SourceResult
+from app.features.consultations.decisions import SearchAssignment, SpecialistPlanner
 
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,8 @@ class AgentResult:
     planning_mode: PlanningMode
     database_read: bool
     recovered: bool = False
+    query: str | None = None
+    reasoning: str | None = None
 
 
 class AgentState(TypedDict, total=False):
@@ -40,15 +43,20 @@ class AgentState(TypedDict, total=False):
     attempt_count: int
     page: BenefitPage | None
     result: AgentResult
+    assignment: SearchAssignment | None
+    feedback: str | None
+    reasoning: str | None
 
 
 class SourceSearchAgent:
     """Plan and verify a read-only lookup within one assigned source."""
 
-    def __init__(self, catalog: PostgresBenefitCatalog, source: Source, planner: SearchPlanner | None = None):
+    def __init__(self, catalog: PostgresBenefitCatalog, source: Source, planner: SearchPlanner | None = None,
+                 *, task_planner: SpecialistPlanner | None = None):
         self._catalog = catalog
         self._source = source
         self._planner = planner
+        self._task_planner = task_planner
         graph = StateGraph(AgentState)
         graph.add_node("PLAN_SEARCH", self._plan_search)
         graph.add_node("LOOKUP", self._lookup)
@@ -61,13 +69,23 @@ class SourceSearchAgent:
 
     def run(
         self, topic: str | None, conditions: ConfirmedConditions | None, *, preplanned: bool = False,
+        assignment: SearchAssignment | None = None, feedback: str | None = None,
     ) -> AgentResult:
         return self._graph.invoke({
             "topic": topic, "conditions": conditions, "preplanned": preplanned, "attempt_count": 0,
+            "assignment": assignment, "feedback": feedback,
         })["result"]
 
     def _plan_search(self, state: AgentState) -> AgentState:
         topic = state["topic"]
+        if self._task_planner and state["assignment"]:
+            try:
+                decision = self._task_planner(state["assignment"], state["conditions"], state["feedback"])
+                if decision.query is None or SEARCH_TERM.fullmatch(decision.query.strip()):
+                    return {"query": decision.query, "planning_mode": "model", "reasoning": decision.reasoning}
+            except Exception as error:
+                logger.warning("%s specialist decision unavailable (%s)", self._source, type(error).__name__)
+            return {"query": topic, "planning_mode": "fallback", "reasoning": "검색 판단 실패로 전달받은 검색어를 사용했어요."}
         if state["preplanned"] or not self._planner or not topic:
             return {"query": topic, "planning_mode": "rules"}
         try:
@@ -115,6 +133,7 @@ class SourceSearchAgent:
                 title=item.title, source_url=item.source_url, application_deadline=item.application_deadline,
                 application_period=getattr(item, "application_period", None), apply_method=getattr(item, "apply_method", None),
                 target=getattr(item, "target", None), summary=getattr(item, "summary", None),
+                recommendation_reasons=getattr(item, "recommendation_reasons", []),
                 verdict=item.verdict, checks=item.checks,
             )
             for item in page.items
@@ -129,6 +148,7 @@ class SourceSearchAgent:
             latest_source_runs={source: value for source, value in page.latest_source_runs.items() if source == self._source},
             attempt_count=state["attempt_count"], planning_mode=state["planning_mode"],
             database_read=True, recovered=recovered,
+            query=state["query"], reasoning=state.get("reasoning"),
         )}
 
     def _unavailable(self, state: AgentState, error_code: str) -> AgentState:
@@ -139,4 +159,5 @@ class SourceSearchAgent:
             ),
             candidates=[], latest_source_runs={}, attempt_count=state["attempt_count"],
             planning_mode=state["planning_mode"], database_read=state["page"] is not None,
+            query=state["query"], reasoning=state.get("reasoning"),
         )}

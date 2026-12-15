@@ -93,6 +93,7 @@ class BenefitItem(BaseModel):
     documents: list[BenefitDocument] = Field(default_factory=list)
     verdict: Verdict
     checks: list[ConditionCheck]
+    recommendation_reasons: list[str] = Field(default_factory=list)
 
 
 class BenefitPage(BaseModel):
@@ -102,3 +103,5 @@ class BenefitPage(BaseModel):
     page: int
     page_size: int
     latest_source_runs: dict[Source, UUID] = Field(default_factory=dict, exclude=True)
+    recommended_count: int = 0
+    review_count: int = 0

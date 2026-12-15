@@ -99,7 +99,7 @@ class BenefitsTests(TestCase):
 
         self.assertEqual(consultation_search_terms("청년 혜택"), ["청년 혜택", "청년"])
         self.assertEqual(consultation_search_terms("장비 교체 지원금"), ["장비 교체 지원금", "장비", "교체"])
-        self.assertEqual(consultation_search_terms("구직"), ["구직"])
+        self.assertIn("직업훈련", consultation_search_terms("구직"))
 
     def test_known_failure_takes_precedence_over_missing_values(self):
         conditions = ConfirmedConditions(personal=PersonalConditions(age_years=30))

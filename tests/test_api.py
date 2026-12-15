@@ -41,11 +41,11 @@ class MemoryRepository:
         self._store(request_id, step)
 
     def _store(self, request_id, step):
-        # Same rule as the Postgres upsert: one step per node, and only a running step is replaced.
+        # Match the Postgres upsert and reject stale writes from earlier rounds.
         steps = list(self.requests[request_id]["steps"])
         for index, saved in enumerate(steps):
             if saved.node == step.node:
-                if saved.status == "running":
+                if step.started_at >= saved.started_at:
                     steps[index] = step
                 break
         else:

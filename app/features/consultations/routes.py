@@ -63,7 +63,8 @@ def chat_benefits(
         if context.scope != "both" and kind != context.scope:
             raise ApiError(422, "SCOPE_MISMATCH", "상담에서 검색한 혜택 구분을 선택해 주세요.")
         result = request.app.state.benefits.search(
-            source=SOURCE_BY_KIND[kind], query=context.topic if q is None else q,
+            source=SOURCE_BY_KIND[kind],
+            query=context.search_queries.get(SOURCE_BY_KIND[kind], context.topic) if q is None or q == context.topic else q,
             conditions=context.conditions, restrict_region=True,
             category=category, sort=sort, verdict=verdict, page=page, page_size=page_size,
         )
