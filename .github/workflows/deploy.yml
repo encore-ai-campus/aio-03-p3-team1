@@ -1,0 +1,76 @@
+name: 시험과 배포
+
+# PR에서는 시험만 하고, 팀 저장소 main에 병합되면 화면 새 버전을 실제 사이트에 배포한다.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --platform linux/amd64 -t jupjup-web:test .
+
+  deploy:
+    needs: test
+    # 포크에서는 배포하지 않는다.
+    if: github.repository == 'joel10195/aio-03-p3-1team-frontend' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # AWS 비밀 키를 저장하지 않고, 실행할 때마다 짧게 쓰는 권한을 받는다.
+      id-token: write
+    env:
+      AWS_PAGER: ""
+      IMAGE: 686255985190.dkr.ecr.ap-northeast-2.amazonaws.com/jupjup-web
+      INSTANCE: i-02ffdd19507750b5f
+      SITE: https://13-124-100-131.sslip.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::686255985190:role/jupjup-github-web
+          aws-region: ap-northeast-2
+
+      - name: 이미지를 만들어 ECR에 올리기
+        run: |
+          tag="sha-${GITHUB_SHA::12}"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          if aws ecr describe-images --repository-name jupjup-web --image-ids imageTag="$tag" >/dev/null 2>&1; then
+            echo "이미 올린 버전입니다: $tag"
+            exit 0
+          fi
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGE%%/*}"
+          docker build --platform linux/amd64 --provenance=false -t "$IMAGE:$tag" .
+          docker push "$IMAGE:$tag"
+
+      - name: 서버에 배포하기
+        run: |
+          id=$(aws ssm send-command --instance-ids "$INSTANCE" --document-name jupjup-deploy \
+            --parameters "Service=web,Tag=$TAG" --query Command.CommandId --output text)
+          status=Pending
+          for _ in $(seq 1 240); do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending|InProgress|Delayed) ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query StandardOutputContent --output text
+          echo "배포 결과: $status"
+          [ "$status" = Success ]
+
+      - name: 사이트 확인하기
+        run: |
+          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors --max-time 15 -o /dev/null "$SITE/"
+          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors --max-time 15 "$SITE/health/ready"
