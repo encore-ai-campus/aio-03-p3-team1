@@ -6,13 +6,15 @@ from app.features.consultations.schemas import Candidate, SourceResult
 from app.features.consultations.workflow import VERDICT_LABELS, source_warnings
 
 
-Detail = Literal["deadline", "application", "income", "eligibility", "link", "summary"]
+Detail = Literal["deadline", "documents", "application", "income", "eligibility", "link", "summary"]
 DETAIL_TERMS: dict[Detail, tuple[str, ...]] = {
     "deadline": ("언제", "마감", "기한", "기간"),
+    "documents": ("서류", "준비물", "구비", "제출할", "첨부"),
     "application": ("어떻게", "신청방법", "신청절차", "어디서신청"),
     "income": ("소득",),
     "link": ("링크", "주소", "원문"),
     "eligibility": ("조건", "자격", "대상", "신청가능", "신청할수", "받을수"),
+    "summary": ("얼마", "금액", "지원내용", "무슨내용", "어떤내용"),
 }
 ORDINAL_NAMES = ("첫", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두")
 ORDINAL = re.compile(r"(\d{1,4})(?:번째|번)|(" + "|".join(ORDINAL_NAMES) + r")(?:번째|째|(?=공고))")
@@ -85,6 +87,11 @@ def describe(item: Candidate, detail: Detail) -> str:
             answer = f"신청 마감일은 {item.application_deadline.isoformat()}예요."
         else:
             answer = item.application_period or "조회한 자료에 마감일이 없어요."
+    elif detail == "documents":
+        answer = (
+            "조회한 자료에 있는 서류예요: " + ", ".join(item.documents) + ". 상황에 따라 다를 수 있으니 원문에서 확인해 주세요."
+            if item.documents else "조회한 자료에 서류 정보가 없어요. 공고 원문에서 확인해 주세요."
+        )
     elif detail == "application":
         answer = item.apply_method or "조회한 자료에 신청 방법이 없어요."
     elif detail == "income":
@@ -96,7 +103,7 @@ def describe(item: Candidate, detail: Detail) -> str:
         answer = "공고 원문을 확인해 주세요."
     else:
         answer = item.summary or item.target or "자세한 내용은 공고 원문에서 확인해 주세요."
-    return f"지난 조회 기준으로 ‘{item.title}’ 공고를 확인했어요. {answer}\n{item.source_url}"
+    return f"지난 조회 기준으로 ‘{item.title}’ 공고를 확인했어요. {answer}\n\n[공고 원문 보기]({item.source_url})"
 
 
 def answer_reference(

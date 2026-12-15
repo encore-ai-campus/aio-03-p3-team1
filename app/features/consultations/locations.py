@@ -6,10 +6,22 @@ from openai import OpenAI, OpenAIError
 
 from app.core.config import Settings
 from app.core.model_usage import model_call
+from app.features.consultations.conditions import REGION
 from app.features.consultations.schemas import RegionMentions
 
 
 logger = logging.getLogger(__name__)
+
+
+# A place right before an age or a status ("서울 강남구 25살 학생") is how people state where they live.
+SELF_INTRODUCTION = re.compile(
+    r"\s*(?:만\s*)?(?:\d{1,3}\s*(?:살|세)|(?:대학생|고등학생|중학생|학생|구직자|취준생|직장인|임산부|임신부|주민|청년)(?=$|[\s,.!?]|이|인|예|입))"
+)
+
+
+def introduced_residence(message: str) -> str | None:
+    places = [match for match in REGION.finditer(message) if SELF_INTRODUCTION.match(message, match.end())]
+    return places[0][0] if len(places) == 1 else None
 
 
 def fallback_mentions(message: str, pending: str | None = None) -> RegionMentions:
@@ -20,6 +32,8 @@ def fallback_mentions(message: str, pending: str | None = None) -> RegionMention
             place = re.sub(r"(?:에서|에)$", "", match[1].strip())
             place = re.sub(r"^(?:저는|나는|난|집은)\s*", "", place)
             values[field] = place
+    if not values and not pending and (place := introduced_residence(message)):
+        values["residence"] = place
     if pending and not values:
         reply = re.sub(r"(?:이에요|입니다|예요|이요|요)[.!?\s]*$", "", message).strip()
         if re.fullmatch(r"[가-힣]+(?:\s+[가-힣]+){0,3}", reply):

@@ -21,6 +21,15 @@ MAX_LOOKUP_ATTEMPTS = 2
 SEARCH_TERM = re.compile(r"[0-9A-Za-z가-힣][0-9A-Za-z가-힣 -]{0,59}")
 
 
+def document_names(documents) -> list[str] | None:
+    """Papers a person hands in. Notes are not papers, and optional ones are marked as such."""
+    names = [
+        document.title + ("(해당되면)" if document.optional else "")
+        for document in documents or [] if document.kind != "note"
+    ]
+    return names or None
+
+
 @dataclass(frozen=True)
 class AgentResult:
     source: SourceResult
@@ -160,6 +169,7 @@ class SourceSearchAgent:
                 title=item.title, source_url=item.source_url, application_deadline=item.application_deadline,
                 application_period=getattr(item, "application_period", None), apply_method=getattr(item, "apply_method", None),
                 target=getattr(item, "target", None), summary=getattr(item, "summary", None),
+                documents=document_names(getattr(item, "documents", None)),
                 recommendation_reasons=getattr(item, "recommendation_reasons", []),
                 verdict=item.verdict, checks=item.checks,
             )

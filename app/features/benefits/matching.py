@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 import re
 
-from app.core.regions import normalized_location
+from app.core.regions import NATIONWIDE, eligible_notice_regions, normalized_location
 from app.features.consultations.schemas import ConditionCheck, ConfirmedConditions, Source, Verdict
 
 
@@ -220,6 +220,48 @@ def verdict_of(checks: list[ConditionCheck]) -> Verdict:
     if any(check.status == "needs_review" for check in checks):
         return "needs_review"
     return "match"
+
+
+# The support-condition codes often miss who a notice is for (장애인 취업성공패키지 also carries 구직자),
+# and the profile does not record these groups. A title naming one must never count as a full match.
+SPECIAL_GROUPS = (
+    ("장애인", r"(?<!비)장애(?:인|아|학생|청년|여성|가구|가정)"),
+    ("산재근로자", r"산재|산업재해"),
+    ("국가유공자·보훈대상자", r"유공자|보훈|참전|고엽제|제대군인"),
+    ("북한이탈주민", r"북한\s*이탈|탈북"),
+    ("다문화가족·결혼이민자", r"다문화|결혼\s*이민"),
+    ("난민·외국인", r"난민|외국인"),
+    ("한부모·조손가족", r"한부모|조손"),
+    ("임산부", r"임산부|임신부|산모"),
+    ("저소득층·수급자", r"저소득|수급자|차상위|취약계층|소외계층|배려\s*(?:계층|대상)|의료급여|어려운\s*이웃"),
+    ("농어업인", r"농업인|농민|농가|어업인|어민|임업인"),
+    ("예술인", r"예술인"),
+    ("자립준비청년·보호아동", r"자립준비|보호\s*종료|보호아동|가정위탁"),
+    ("범죄·폭력 피해자", r"범죄\s*피해|폭력\s*피해"),
+    ("학교 밖 청소년", r"학교\s*밖"),
+    ("노숙인", r"노숙"),
+)
+
+
+def eligibility_gap_checks(row: dict, conditions: ConfirmedConditions | None) -> list[ConditionCheck]:
+    """Requirements that nobody has confirmed yet: the notice's region and the group it is meant for."""
+    checks = []
+    region = row.get("region") or ""
+    nationwide = " ".join(region.split()) in NATIONWIDE
+    location = (condition_location(row["source"], conditions) or "").strip()
+    if not nationwide and (location in ("", "unknown") or not eligible_notice_regions(location, [region])):
+        checks.append(ConditionCheck(
+            field="residence" if row["source"] == "gov24" else "location", status="needs_review",
+            reason=f"{region} 공고예요. 지역 조건을 확인해 주세요." if region else "공고에 지역 정보가 없어요. 지역 조건을 확인해 주세요.",
+        ))
+    if row["source"] == "gov24":
+        groups = [label for label, pattern in SPECIAL_GROUPS if re.search(pattern, row.get("title") or "")]
+        if groups:
+            checks.append(ConditionCheck(
+                field="special_group", status="needs_review",
+                reason=f"{', '.join(groups)} 대상 공고로 보여요. 해당하는지 확인해 주세요.",
+            ))
+    return checks
 
 
 def notice_requirement_checks(row: dict, conditions: ConfirmedConditions | None) -> list[ConditionCheck]:
