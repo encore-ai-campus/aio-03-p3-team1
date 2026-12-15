@@ -1,12 +1,13 @@
 import inspect
 import logging
+from collections.abc import Callable
 from uuid import UUID, uuid4
 
 from app.core.database import DatabaseUnavailable
 from app.core.errors import ApiError
 from app.features.consultations.execution import ConsultationRunner, WorkflowUnavailable
 from app.features.consultations.repository import ConsultationRepository
-from app.features.consultations.schemas import ConsultationRequest, ConsultationResponse, ConsultationTrace, TraceStep
+from app.features.consultations.schemas import Candidate, ConsultationRequest, ConsultationResponse, ConsultationTrace, TraceStep
 
 
 logger = logging.getLogger(__name__)
@@ -22,8 +23,10 @@ class ConsultationService:
         self._runner = runner
         self._live_steps = runner is not None and "on_step" in inspect.signature(runner).parameters
         self._reuse_plans = runner is not None and "reuse_queries" in inspect.signature(runner).parameters
+        self._answer_policy = runner is not None and "answer_needed" in inspect.signature(runner).parameters
 
-    def submit(self, user_id: UUID, payload: ConsultationRequest, *, reuse_queries: dict | None = None) -> ConsultationResponse:
+    def submit(self, user_id: UUID, payload: ConsultationRequest, *, reuse_queries: dict | None = None,
+               answer_needed: Callable[[list[Candidate]], bool] | None = None) -> ConsultationResponse:
         request_id = uuid4()
         try:
             self._repository.start(request_id, user_id)
@@ -38,6 +41,8 @@ class ConsultationService:
                 options["on_step"] = lambda item: self._save_step(request_id, item)
             if self._reuse_plans and reuse_queries:
                 options["reuse_queries"] = reuse_queries
+            if self._answer_policy and answer_needed is not None:
+                options["answer_needed"] = answer_needed
             execution = self._runner(request_id, payload, **options)
             result = execution.response
             if result.request_id != request_id:

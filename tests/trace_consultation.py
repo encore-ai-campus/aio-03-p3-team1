@@ -97,6 +97,12 @@ def print_step(number: int, step: TraceStep) -> None:
         details.append("재조회 후 검증 통과")
     if step.summary.get("research_resolved"):
         details.append("재검색 후 검증 통과")
+    if step.summary.get("answer_skipped"):
+        details.append("추가 조건 질문으로 답변 모델 생략")
+    if step.summary.get("research_skipped"):
+        details.append("같은 검색어로 중복 조회 생략")
+    if step.summary.get("research_skips"):
+        details.append(f"재검색 생략 사유 {step.summary['research_skips']}")
     for key, label in (("decision_reason", "판단"), ("feedback", "검증 요청"),
                        ("search_query", "검색어"), ("review_action", "검증 결정"),
                        ("research_count", "재검색 횟수"), ("handoffs", "작업 전달")):

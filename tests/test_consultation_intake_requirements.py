@@ -1,4 +1,5 @@
 from unittest import TestCase
+from unittest.mock import Mock
 from uuid import UUID
 
 from app.core.config import Settings
@@ -59,11 +60,37 @@ class ConsultationRequirementsTests(TestCase):
         self.assertEqual(page.status_code, 200, page.text)
         self.assertEqual(page.json()["total"], 2)
 
+    def test_clarification_skips_answer_model_until_results_are_shown(self):
+        from app.features.consultations.decisions import VerificationDecision
+
+        answer = Mock(return_value="조건을 확인한 장학금 후보예요.")
+        verifier = Mock(return_value=VerificationDecision(
+            action="accept", reasoning="장학금 목적에 맞는 공고", research=[], missing_fields=[],
+        ))
+        runner = self.client.app.state.consultations._runner
+        runner._answer_generator, runner._verifier = answer, verifier
+        intro = self.send("서울 서초구 27살 대학생이에요.")
+        school = self.send("장학금 지원 찾아줘", intro)
+        self.assertEqual(school["kind"], "clarification")
+        answer.assert_not_called()
+        parent = self.send("재학 중이에요", school)
+        self.assertEqual(parent["kind"], "clarification")
+        answer.assert_not_called()
+        result = self.send("해당하지 않아요", parent)
+        self.assertEqual(result["kind"], "results")
+        answer.assert_called_once()
+        self.assertEqual(verifier.call_count, 3)
+        response_steps = [step for row in self.repo.requests.values() for step in row["steps"] if step.node == "RESPONSE"]
+        self.assertEqual([step.summary["answer_skipped"] for step in response_steps], [True, True, False])
+
     def test_unknown_requirement_stays_review_and_can_be_skipped(self):
+        answer = Mock(return_value="확인이 필요한 후보를 함께 보여드려요.")
+        self.client.app.state.consultations._runner._answer_generator = answer
         intro = self.send("서울 서초구 27살 대학생이에요.")
         school = self.send("장학금 지원 찾아줘", intro)
         parent = self.send("잘 모르겠어요", school)
         result = self.send("그냥 보여줘", parent)
+        answer.assert_called_once()
         self.assertEqual(result["kind"], "results")
         self.assertEqual((result["recommended_count"], result["review_count"]), (1, 2))
         self.assertEqual(result["result"]["candidates"][0]["verdict"], "match")

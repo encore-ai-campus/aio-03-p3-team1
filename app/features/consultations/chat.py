@@ -436,22 +436,16 @@ class ConsultationChat:
         result = self.service.submit(state["user_id"], ConsultationRequest(
             question=state["payload"].message, confirmed_conditions=context.conditions,
             search_topic=context.topic, scope=context.scope,
-        ), reuse_queries=context.search_queries if context.reuse_search_plan else None)
+        ), reuse_queries=context.search_queries if context.reuse_search_plan else None,
+            answer_needed=lambda candidates: self._next_requirement(context, candidates) is None)
         result.candidates = result.candidates[:6]
         context = context.model_copy(update={"candidates": result.candidates, "sources": result.sources,
                                              "search_queries": result.search_queries, "reuse_search_plan": False})
-        if not context.skip_questions and len(context.requirements_asked) < 2:
-            fields = [
-                check.field for item in result.candidates for check in item.checks
-                if check.status == "needs_review" and check.field in REQUIREMENT_QUESTIONS
-                and check.reason != "공고 원문의 세부 조건을 확인해 주세요."
-            ]
-            field = next((field for field in fields if field not in context.requirements_asked
-                          and condition_value(context, "personal", field) in (None, "", "unknown")), None)
-            if field:
-                context.pending_requirement = field
-                context.requirements_asked = [*context.requirements_asked, field]
-                return {"context": context, **self._clarify({**state, "context": context})}
+        field = self._next_requirement(context, result.candidates)
+        if field:
+            context.pending_requirement = field
+            context.requirements_asked = [*context.requirements_asked, field]
+            return {"context": context, **self._clarify({**state, "context": context})}
         total = sum(source.candidate_count for source in result.sources)
         recommended = sum(source.recommended_count for source in result.sources)
         review = max(0, total - recommended)
@@ -463,6 +457,18 @@ class ConsultationChat:
             total_count=total, result_scope=context.scope, search_topic=context.topic,
             recommended_count=recommended, review_count=review,
         )}
+
+    @staticmethod
+    def _next_requirement(context: TurnContext, candidates: list[Candidate]) -> str | None:
+        if context.skip_questions or len(context.requirements_asked) >= 2:
+            return None
+        return next((
+            check.field for item in candidates for check in item.checks
+            if check.status == "needs_review" and check.field in REQUIREMENT_QUESTIONS
+            and check.reason != "공고 원문의 세부 조건을 확인해 주세요."
+            and check.field not in context.requirements_asked
+            and condition_value(context, "personal", check.field) in (None, "", "unknown")
+        ), None)
 
     @staticmethod
     def _requirement_reply(state: TurnState) -> dict:

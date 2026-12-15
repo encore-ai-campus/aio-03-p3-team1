@@ -36,6 +36,10 @@ def research(source="gov24"):
     )
 
 
+def changing_specialist(assignment, conditions, feedback):
+    return SearchDecision(query="직업훈련" if feedback else "구직", reasoning="검증 요청에 맞춰 검색어 변경")
+
+
 class MultiAgentTests(TestCase):
     def test_research_only_repeats_requested_source_and_keeps_other_results(self):
         class BothCatalog(Catalog):
@@ -59,7 +63,8 @@ class MultiAgentTests(TestCase):
             reviews.append(1)
             return research() if len(reviews) == 1 else accept()
 
-        result = LangGraphConsultationRunner(catalog, supervisor=supervisor, verifier=verify)(
+        result = LangGraphConsultationRunner(catalog, supervisor=supervisor, verifier=verify,
+                                            specialist_planner=changing_specialist)(
             UUID(int=6), ConsultationRequest(question="개인과 사업자 지원", scope="both"),
         )
         self.assertEqual([call[0] for call in catalog.calls], ["gov24", "bizinfo", "gov24"])
@@ -128,7 +133,7 @@ class MultiAgentTests(TestCase):
         catalog = Catalog()
         runner = LangGraphConsultationRunner(
             catalog, supervisor=supervisor,
-            specialist_planner=lambda *args: SearchDecision(query="구직", reasoning="취업 지원 검색"),
+            specialist_planner=changing_specialist,
             verifier=lambda *args: research(),
         )
         execution = runner(UUID(int=2), ConsultationRequest(question="구직 지원", scope="personal"))
@@ -177,7 +182,8 @@ class MultiAgentTests(TestCase):
             reviews.append(1)
             return research() if len(reviews) == 1 else accept()
 
-        runner = LangGraphConsultationRunner(catalog, supervisor=supervisor, verifier=verify)
+        runner = LangGraphConsultationRunner(catalog, supervisor=supervisor, verifier=verify,
+                                            specialist_planner=changing_specialist)
         client = TestApiClient(create_app(
             settings=Settings(_env_file=None), repository=repo, runner=runner,
             authenticator=lambda token: OWNER,

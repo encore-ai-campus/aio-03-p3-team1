@@ -1,6 +1,8 @@
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 import logging
+import hashlib
+import json
 from typing import TYPE_CHECKING, TypedDict
 from uuid import UUID, uuid4
 from time import monotonic
@@ -34,6 +36,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 AnswerGenerator = Callable[[list[Candidate]], str | None]
+AnswerPolicy = Callable[[list[Candidate]], bool]
 
 
 class WorkflowState(TypedDict, total=False):
@@ -58,6 +61,8 @@ class WorkflowState(TypedDict, total=False):
     review_unresolved: bool
     deadline: float
     reuse_queries: dict[Source, str | None]
+    answer_needed: AnswerPolicy | None
+    review_signature: str
 
 
 def now() -> datetime:
@@ -169,10 +174,12 @@ class LangGraphConsultationRunner:
     def __call__(
         self, request_id: UUID, request: ConsultationRequest, *, on_step: StepSink | None = None,
         reuse_queries: dict[Source, str | None] | None = None,
+        answer_needed: AnswerPolicy | None = None,
     ) -> ConsultationExecution:
         with usage_scope():
             result = self._graph.invoke({"request_id": request_id, "request": request, "step_sink": on_step,
-                                        "deadline": monotonic() + 60, "reuse_queries": reuse_queries or {}})
+                                        "deadline": monotonic() + 60, "reuse_queries": reuse_queries or {},
+                                        "answer_needed": answer_needed})
         return ConsultationExecution(result["response"], tuple(result["steps"]), result["latest_source_runs"])
 
     def stream_steps(self, request_id: UUID, request: ConsultationRequest) -> Iterator[TraceStep]:
@@ -259,6 +266,7 @@ class LangGraphConsultationRunner:
             assignment.query, conditions, preplanned="search_topic" in state["request"].model_fields_set,
             assignment=assignment, feedback=state["feedback"].get(source),
             reuse_decision=bool(state.get("reuse_queries")) and not state["feedback"].get(source),
+            previous_result=state["results"].get(source) if source in state["retry_sources"] else None,
         )
         results = {**state["results"], source: result}
         ordered = [results[name] for name in ("gov24", "bizinfo") if name in results]
@@ -287,6 +295,7 @@ class LangGraphConsultationRunner:
                 search_query=result.query, decision_reason=result.reasoning,
                 research_count=research_counts.get(source, 0), feedback=state["feedback"].get(source),
                 retrieval_mode=result.retrieval_mode,
+                research_skipped=result.research_skipped,
             ),
         }
 
@@ -303,7 +312,18 @@ class LangGraphConsultationRunner:
         missing = list(state["missing_fields"])
         action, reasoning, planning_mode = "accept", None, "rules"
         unresolved = False
-        if self._verifier:
+        skips = []
+        signature = hashlib.sha256(json.dumps({
+            "queries": state["queries"], "candidates": [item.model_dump(mode="json") for item in candidates],
+            "sources": [item.model_dump(mode="json") for item in state["sources"]],
+        }, sort_keys=True).encode()).hexdigest()
+        unchanged = bool(state["research_counts"]) and signature == state.get("review_signature")
+        if unchanged:
+            action, unresolved = "research", True
+            reasoning = "검색어와 조회 결과가 같아 중복 조회·검증을 생략했어요."
+            skips = [{"source": source, "reason": "unchanged_query"}
+                     for source, result in state["results"].items() if result.research_skipped]
+        elif self._verifier:
             try:
                 decision = VerificationDecision.model_validate(self._verifier(
                     state["request"], candidates, state["sources"], state["queries"],
@@ -313,16 +333,36 @@ class LangGraphConsultationRunner:
                     requested = {item.source: item for item in decision.research}
                     if len(requested) != len(decision.research) or not requested:
                         raise ValueError("Invalid research assignments")
+                    clarification_sources = {
+                        item.source for item in candidates for check in item.checks
+                        if check.status == "needs_review" and check.field in decision.missing_fields
+                    }
+                    policy = state.get("answer_needed")
+                    pending_question = policy is not None and not policy(self._display_candidates(state))
                     for source in ("gov24", "bizinfo"):
                         if source not in requested:
                             continue
                         result = state["results"].get(source)
+                        request = requested[source]
+                        if source in clarification_sources or (pending_question and request.reason == "missing_aspect"):
+                            skips.append({"source": source, "reason": "missing_user_facts"})
+                            continue
+                        if request.reason == "empty_results" and result and result.source.candidate_count > 0:
+                            skips.append({"source": source, "reason": "results_not_empty"})
+                            unresolved = True
+                            continue
                         if (result and result.source.search_status != "unavailable"
                                 and state["research_counts"].get(source, 0) < 1
                                 and monotonic() < state["deadline"]):
                             retry_sources.append(source)
                             feedback[source] = requested[source].feedback
-                    unresolved = len(retry_sources) != len(requested)
+                        else:
+                            skips.append({"source": source, "reason": "unavailable_or_limit"})
+                            unresolved = True
+                    if not retry_sources and skips and all(item["reason"] == "missing_user_facts" for item in skips):
+                        action = "clarify"
+                        valid = {check.field for item in candidates for check in item.checks if check.status == "needs_review"}
+                        missing.extend(field for field in decision.missing_fields if field in valid and field not in missing)
                 elif action == "clarify":
                     valid = {check.field for item in candidates for check in item.checks if check.status == "needs_review"}
                     missing.extend(field for field in decision.missing_fields if field in valid and field not in missing)
@@ -330,8 +370,11 @@ class LangGraphConsultationRunner:
                 logger.warning("Verifier decision unavailable (%s)", type(error).__name__)
                 planning_mode, unresolved = "fallback", True
                 action, reasoning = "unavailable", "검증 모델의 판단을 완료하지 못했어요."
-        error_code = ("VERIFIER_UNAVAILABLE" if planning_mode == "fallback" else "RESEARCH_LIMIT_REACHED") if unresolved else None
+        error_code = ("RESEARCH_NO_PROGRESS" if unchanged else "VERIFIER_UNAVAILABLE" if planning_mode == "fallback"
+                      else "RESEARCH_NOT_JUSTIFIED" if any(item["reason"] == "results_not_empty" for item in skips)
+                      else "RESEARCH_LIMIT_REACHED") if unresolved else None
         return {"retry_sources": retry_sources, "feedback": feedback, "missing_fields": missing,
+                "review_signature": signature,
                 "review_unresolved": unresolved, "steps": step(
             state, "VERIFY", started, "fallback" if unresolved else "succeeded", error_code,
             candidate_count=len(candidates),
@@ -342,14 +385,21 @@ class LangGraphConsultationRunner:
             handoffs=[{"source": source, "feedback": feedback[source]} for source in retry_sources],
             research_limited=unresolved,
             research_resolved=bool(state["research_counts"]) and action == "accept" and not unresolved,
+            research_skips=skips,
         )}
+
+    @staticmethod
+    def _display_candidates(state: WorkflowState) -> list[Candidate]:
+        return sorted(state["candidates"], key=lambda item: {"match": 0, "needs_review": 1, "not_match": 2}[item.verdict])[:6]
 
     def _respond(self, state: WorkflowState) -> WorkflowState:
         started = now()
         sources = state["sources"]
-        candidates = sorted(state["candidates"], key=lambda item: {"match": 0, "needs_review": 1, "not_match": 2}[item.verdict])[:6]
+        candidates = self._display_candidates(state)
         answer = None
-        attempted = bool(self._answer_generator and candidates)
+        policy = state.get("answer_needed")
+        answer_skipped = bool(policy is not None and not policy(candidates))
+        attempted = bool(self._answer_generator and candidates and not answer_skipped)
         if attempted:
             try:
                 answer = self._answer_generator(candidates)
@@ -367,7 +417,7 @@ class LangGraphConsultationRunner:
         metrics = usage.snapshot() if usage else []
         return {
             "steps": step(state, "RESPONSE", started, "fallback" if fallback else "succeeded", fallback_used=fallback,
-                          model_usage=metrics),
+                          model_usage=metrics, answer_skipped=answer_skipped),
             "response": ConsultationResponse(
                 request_id=state["request_id"], status="partial" if partial else "completed",
                 answer=answer, answer_mode=mode,

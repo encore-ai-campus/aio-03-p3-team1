@@ -55,9 +55,16 @@ def trace_summary(summary: dict) -> dict:
         value = summary.get(key)
         if isinstance(value, list) and all(isinstance(item, str) for item in value):
             result[key] = value
-    for key in ("fallback_used", "recovered", "research_limited", "research_resolved"):
+    for key in ("fallback_used", "recovered", "research_limited", "research_resolved", "research_skipped", "answer_skipped"):
         if isinstance(summary.get(key), bool):
             result[key] = summary[key]
+    if isinstance(summary.get("research_skips"), list):
+        result["research_skips"] = [
+            {"source": item["source"], "reason": item["reason"]}
+            for item in summary["research_skips"][:2]
+            if isinstance(item, dict) and item.get("source") in ("gov24", "bizinfo")
+            and item.get("reason") in ("unchanged_query", "missing_user_facts", "results_not_empty", "unavailable_or_limit")
+        ]
     if summary.get("agent") in ("gov24", "bizinfo"):
         result["agent"] = summary["agent"]
     if summary.get("planning_mode") in ("model", "rules", "fallback", "cache"):

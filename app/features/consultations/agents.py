@@ -1,7 +1,7 @@
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, TypedDict
 from uuid import UUID
 
@@ -33,6 +33,7 @@ class AgentResult:
     query: str | None = None
     reasoning: str | None = None
     retrieval_mode: str = "keyword"
+    research_skipped: bool = False
 
 
 class AgentState(TypedDict, total=False):
@@ -48,6 +49,7 @@ class AgentState(TypedDict, total=False):
     feedback: str | None
     reasoning: str | None
     reuse_decision: bool
+    previous_result: AgentResult | None
 
 
 class SourceSearchAgent:
@@ -64,7 +66,9 @@ class SourceSearchAgent:
         graph.add_node("LOOKUP", self._lookup)
         graph.add_node("VERIFY_RESULT", self._verify_result)
         graph.add_edge(START, "PLAN_SEARCH")
-        graph.add_edge("PLAN_SEARCH", "LOOKUP")
+        graph.add_node("REUSE_RESULT", self._reuse_result)
+        graph.add_conditional_edges("PLAN_SEARCH", self._after_plan, ["LOOKUP", "REUSE_RESULT"])
+        graph.add_edge("REUSE_RESULT", END)
         graph.add_conditional_edges("LOOKUP", self._after_lookup, {"retry": "LOOKUP", "verify": "VERIFY_RESULT"})
         graph.add_edge("VERIFY_RESULT", END)
         self._graph = graph.compile()
@@ -73,12 +77,29 @@ class SourceSearchAgent:
         self, topic: str | None, conditions: ConfirmedConditions | None, *, preplanned: bool = False,
         assignment: SearchAssignment | None = None, feedback: str | None = None,
         reuse_decision: bool = False,
+        previous_result: AgentResult | None = None,
     ) -> AgentResult:
         return self._graph.invoke({
             "topic": topic, "conditions": conditions, "preplanned": preplanned, "attempt_count": 0,
             "assignment": assignment, "feedback": feedback,
             "reuse_decision": reuse_decision,
+            "previous_result": previous_result,
         })["result"]
+
+    @staticmethod
+    def _after_plan(state: AgentState) -> str:
+        previous = state.get("previous_result")
+        normalize = lambda query: " ".join((query or "").casefold().split())
+        if previous and normalize(previous.query) == normalize(state["query"]):
+            return "REUSE_RESULT"
+        return "LOOKUP"
+
+    @staticmethod
+    def _reuse_result(state: AgentState) -> AgentState:
+        return {"result": replace(
+            state["previous_result"], database_read=False, attempt_count=0, recovered=False,
+            planning_mode=state["planning_mode"], reasoning=state.get("reasoning"), research_skipped=True,
+        )}
 
     def _plan_search(self, state: AgentState) -> AgentState:
         topic = state["topic"]
