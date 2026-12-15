@@ -79,7 +79,7 @@ export function useConsultation({
       // 추가 질문이면 빠른 답 버튼(지역, 현재 상태, '그냥 보여줘' 등)을 함께 보여 준다.
       if (turn.choices?.length) message.choices = turn.choices
       if (turn.kind === 'results') {
-        message.search = { turnId: turn.turn_id, total: turn.total_count, scope: turn.result_scope, topic: turn.search_topic }
+        message.search = { recommended: turn.recommended_count, review: turn.review_count, turnId: turn.turn_id, total: turn.total_count, scope: turn.result_scope, topic: turn.search_topic }
         const result = turn.result
         message.candidates = result.candidates.map((candidate) => ({
           id: candidate.benefit_id,
@@ -87,6 +87,7 @@ export function useConsultation({
           verdict: toVerdict(candidate.verdict),
           sourceUrl: candidate.source_url,
           checks: candidate.checks,
+          recommendationReasons: candidate.recommendation_reasons ?? [],
         }))
         message.trace = {
           requestId: result.request_id,

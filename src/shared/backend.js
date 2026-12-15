@@ -137,6 +137,7 @@ export function toBenefit(item) {
     conditions: [],
     serverVerdict: toVerdict(item.verdict),
     serverChecks: item.checks ?? [],
+    recommendationReasons: item.recommendation_reasons ?? [],
     // 직접 내야 하는 서류만 체크리스트로, 공무원이 확인하는 서류는 따로 보여 준다.
     documents: (item.documents ?? []).map((document) => ({
       id: document.id,
