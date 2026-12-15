@@ -29,6 +29,7 @@ function stepNote(step) {
       summary.attempt_count != null && `조회 ${summary.attempt_count}회`,
       summary.retry_error_code && '조회 장애 감지·재시도',
       summary.recovered === true && '재검증 통과',
+      summary.research_count > 0 && `검증 요청에 따른 재검색 ${summary.research_count}회`,
       step.status === 'failed' && '공고 조회 실패',
       step.status !== 'failed' && summary.candidate_count != null && `${summary.candidate_count}건 찾음`,
     ]
@@ -68,6 +69,19 @@ function AgentSteps({ trace }) {
               <div>
                 <strong>{label}</strong>
                 <span>{note || desc}</span>
+                {step.summary?.decision_reason && <span>{step.summary.decision_reason}</span>}
+                {step.summary?.rounds?.length > 1 && (
+                  <details>
+                    <summary>검색·검증 작업 전달 기록</summary>
+                    {step.summary.rounds.map((round, roundIndex) => (
+                      <p key={roundIndex}>
+                        {roundIndex + 1}차 · {round.search_query || round.review_action}
+                        {round.feedback && ' · ' + round.feedback}
+                        {round.decision_reason && ' · ' + round.decision_reason}
+                      </p>
+                    ))}
+                  </details>
+                )}
               </div>
               <em>{stateText}</em>
             </li>
@@ -100,32 +114,49 @@ const verdictLabels = {
 }
 
 function TurnCards({ candidates, search, renderCard, onDetail, navigate }) {
-  if (!candidates.length) return null
+  if (!candidates.length && !search) return null
+  function showAll(status = 'all') {
+    if (!search) return navigate('explore')
+    const params = new URLSearchParams({
+      consultation: search.turnId, kind: search.scope === 'business' ? 'business' : 'personal',
+      q: search.topic ?? '', sort: 'match', status,
+    })
+    navigate('/app/explore?' + params)
+  }
   return (
     <section className="chat-result" aria-label="추천 혜택">
-      <h3>검색 결과 {search?.total ?? candidates.length}건 중 {candidates.length}건</h3>
+      <h3>기본 조건이 맞는 추천 {search?.recommended ?? candidates.filter((item) => item.verdict === 'pass').length}건 · 추가 확인 후보 {search?.review ?? candidates.filter((item) => item.verdict !== 'pass').length}건</h3>
+      <p>확인된 기본 조건을 기준으로 구분했어요. 최종 자격은 공고 원문과 기관 심사를 확인해 주세요.</p>
       <div className="chat-cards">
-        {candidates.map(({ id, title, verdict, sourceUrl, checks }) => {
+        {candidates.map(({ id, title, verdict, sourceUrl, checks, recommendationReasons }, index) => {
           const item = id && findBenefit(id)
           if (item && renderCard) {
-            return renderCard({ ...item, name: title, serverVerdict: verdict, serverChecks: checks })
+            return (
+              <Fragment key={id}>
+                {(index === 0 || candidates[index - 1].verdict !== verdict) && <h4>{verdict === 'pass' ? '기본 조건이 맞는 추천' : '추가 확인이 필요한 후보'}</h4>}
+                {renderCard({ ...item, name: title, serverVerdict: verdict, serverChecks: checks, recommendationReasons })}
+              </Fragment>
+            )
           }
           return (
-            <div className="chat-result-item" key={id ?? sourceUrl}>
+            <Fragment key={id ?? sourceUrl}>
+            {(index === 0 || candidates[index - 1].verdict !== verdict) && <h4>{verdict === 'pass' ? '기본 조건이 맞는 추천' : '추가 확인이 필요한 후보'}</h4>}
+            <div className="chat-result-item">
               {id
                 ? <button type="button" onClick={() => onDetail(id)}>{title}</button>
                 : <a href={sourceUrl} target="_blank" rel="noreferrer">{title}</a>}
+              {recommendationReasons?.map((reason) => <p key={reason}>{reason}</p>)}
+              {checks?.filter((check) => check.status === 'needs_review').map((check) => <p key={check.field}>{check.reason}</p>)}
               <span className={`status ${verdict === 'pass' ? '' : verdict}`}>{verdictLabels[verdict]}</span>
             </div>
+            </Fragment>
           )
         })}
       </div>
-      <button type="button" className="btn soft small" onClick={() => {
-        if (!search) return navigate('explore')
-        const params = new URLSearchParams({ consultation: search.turnId, kind: search.scope === 'business' ? 'business' : 'personal', q: search.topic ?? '', sort: 'match' })
-        navigate('/app/explore?' + params)
-      }}>
-        검색 결과 {search?.total ?? candidates.length}건 모두 보기
+      {search?.recommended > 0 && <button type="button" className="btn soft small" onClick={() => showAll('pass')}>추천 {search.recommended}건 보기</button>}
+      {search?.review > 0 && <button type="button" className="btn soft small" onClick={() => showAll('need')}>추가 확인 후보 {search.review}건 보기</button>}
+      <button type="button" className="text-link" onClick={() => showAll()}>
+        검색 후보 {search?.total ?? candidates.length}건 모두 보기
       </button>
     </section>
   )

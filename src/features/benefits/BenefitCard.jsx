@@ -101,6 +101,12 @@ export default function BenefitCard({
             {item.name}
           </button>
         </h3>
+        {item.recommendationReasons?.length > 0 && (
+          <p className="bc-meta">{item.recommendationReasons.join(' ')}</p>
+        )}
+        {item.recommendationReasons?.length > 0 && item.serverChecks?.some((check) => check.status === 'needs_review') && (
+          <p className="bc-meta">{item.serverChecks.filter((check) => check.status === 'needs_review').map((check) => check.reason).join(' ')}</p>
+        )}
         <div className="bc-tags">
           <StatusBadge verdict={verdict} />
           {tags.map((tag) => (
