@@ -27,6 +27,38 @@ API 문서는 실행 후 `http://127.0.0.1:8000/docs`에서 확인합니다. 환
 
 `supabase/migrations/`의 파일을 순서대로 적용합니다. API 서버는 해당 테이블의 소유자 또는 필요한 테이블 권한과 RLS 우회 권한이 있는 서버 전용 DB 역할로 접속합니다. 공고를 별도로 적재하는 팀은 이 역할에 `public.notice` 읽기 권한을 부여합니다. DB 접속 문자열과 키는 저장소 밖에 보관합니다.
 
+## 배포 (AWS EC2)
+
+서비스 주소는 https://13-124-100-131.sslip.io 입니다. 서버 한 대에서 `deploy/compose.yaml`로 컨테이너 세 개를 실행합니다.
+
+```text
+브라우저 → caddy(HTTPS 인증서) → web(React 화면, Nginx) → api(FastAPI) → Supabase·OpenAI
+```
+
+| 파일 | 역할 |
+| --- | --- |
+| `Dockerfile` | 백엔드 이미지. 프런트 이미지는 프런트 저장소의 `Dockerfile`로 만듭니다. |
+| `deploy/compose.yaml`, `deploy/Caddyfile` | 컨테이너 구성과 HTTPS 설정 |
+| `deploy/server-deploy.sh` | 서버에서 실행하는 배포 스크립트 |
+
+이미지는 ECR의 `jupjup-api`, `jupjup-web`에 같은 버전 이름으로 올립니다. 한 번 쓴 버전 이름은 다시 쓸 수 없습니다. 아래는 두 저장소가 나란히 있을 때 백엔드 폴더에서 실행하는 예시입니다.
+
+```sh
+TAG=release-02
+REGISTRY=<AWS 계정 ID>.dkr.ecr.ap-northeast-2.amazonaws.com
+aws ecr get-login-password --region ap-northeast-2 | docker login --username AWS --password-stdin "$REGISTRY"
+docker build --platform linux/amd64 -t "${REGISTRY}/jupjup-api:${TAG}" .
+docker build --platform linux/amd64 -t "${REGISTRY}/jupjup-web:${TAG}" ../aio-03-p3-1team-frontend
+docker push "${REGISTRY}/jupjup-api:${TAG}"
+docker push "${REGISTRY}/jupjup-web:${TAG}"
+```
+
+그다음 AWS Systems Manager의 Session Manager로 EC2 `jupjup-server`에 접속해 `sudo /opt/jupjup/server-deploy.sh release-02`를 실행합니다. 이전 버전 이름으로 다시 실행하면 되돌릴 수 있습니다. 교체하는 동안 잠깐 접속이 끊기며, DB 변경은 되돌아가지 않습니다.
+
+- 비밀값은 Parameter Store의 `/jupjup/api-env`에 `.env` 형식으로 보관합니다. 값을 바꾼 뒤 다시 배포해야 반영됩니다.
+- 도메인을 바꾸려면 DNS를 서버 IP로 연결하고 서버의 `/opt/jupjup/site-domain`을 고친 뒤 다시 배포합니다.
+- `deploy/` 파일을 고치면 서버의 `/opt/jupjup/`에도 복사해야 합니다.
+
 ## 폴더 구조
 
 ```text

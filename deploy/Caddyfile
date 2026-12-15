@@ -1,0 +1,9 @@
+{$SITE_DOMAIN} {
+	header Strict-Transport-Security "max-age=86400"
+	reverse_proxy web:8080
+}
+
+# IP 주소 등 다른 이름으로 http 접속하면 사이트 주소로 보낸다.
+:80 {
+	redir https://{$SITE_DOMAIN}{uri}
+}
