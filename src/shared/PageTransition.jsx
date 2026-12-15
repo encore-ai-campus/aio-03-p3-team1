@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { useLocation } from 'react-router'
 import { PageSkeleton } from './Skeleton.jsx'
+import RouteErrorBoundary from './RouteErrorBoundary.jsx'
 
 // 메뉴로 화면을 옮길 때마다 새 화면이 살짝 떠오르며 나타나게 한다.
 // 주소(pathname)가 바뀌면 key가 바뀌어 등장 애니메이션이 다시 실행된다.
@@ -10,7 +11,9 @@ export default function PageTransition({ children }) {
   const { pathname } = useLocation()
   return (
     <div key={pathname} className="page-transition">
-      <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+      <RouteErrorBoundary>
+        <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+      </RouteErrorBoundary>
     </div>
   )
 }

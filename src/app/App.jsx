@@ -46,6 +46,7 @@ import {
 import Modal, { ModalHeading } from '../shared/Modal.jsx'
 import SvgSprite from '../shared/SvgSprite.jsx'
 import { PageSkeleton } from '../shared/Skeleton.jsx'
+import RouteErrorBoundary from '../shared/RouteErrorBoundary.jsx'
 import { useAuth } from '../features/auth/AuthProvider.jsx'
 
 // 화면별 파일 나누기: 첫 접속에는 홈에 필요한 코드만 내려받고,
@@ -575,141 +576,143 @@ export default function App() {
     <>
       <SvgSprite />
       <DemoSwitcher />
-      <Suspense fallback={<PageSkeleton />}>
-        <Routes>
-          <Route path="login" element={<LoginPage />} />
-          <Route
-            element={<PublicLayout header={publicHeader} footer={footer} />}
-          >
+      <RouteErrorBoundary resetKey={location.pathname}>
+        <Suspense fallback={<PageSkeleton />}>
+          <Routes>
+            <Route path="login" element={<LoginPage />} />
             <Route
-              index
-              element={
-                <HomePage
-                  onNavigate={navigate}
-                  onScroll={scrollToSection}
-                  onSample={chat.start}
-                  onCategory={onCategory}
-                  onDetail={setDetailId}
-                  stats={notices.source === 'api' ? notices.totals : null}
-                >
-                  {homeItems.map(renderCard)}
-                </HomePage>
-              }
-            />
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-          <Route
-            path="app"
-            element={<UserLayout header={userHeader} footer={footer} />}
-          >
+              element={<PublicLayout header={publicHeader} footer={footer} />}
+            >
+              <Route
+                index
+                element={
+                  <HomePage
+                    onNavigate={navigate}
+                    onScroll={scrollToSection}
+                    onSample={chat.start}
+                    onCategory={onCategory}
+                    onDetail={setDetailId}
+                    stats={notices.source === 'api' ? notices.totals : null}
+                  >
+                    {homeItems.map(renderCard)}
+                  </HomePage>
+                }
+              />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
             <Route
-              index
-              element={
-                <>
-                {briefingCard}
-                <RecommendPage
-                  myProfile={myProfile}
-                  judgeProfile={profile}
-                  renderCard={renderCard}
-                  onEdit={() => navigate('profile')}
-                  onExplore={() => navigate('explore')}
-                  onChat={() => navigate('chat')}
-                  live={notices.source === 'api'}
-                  refreshKey={(auth.user?.id ?? 'guest') + ':' + notices.version}
-                />
-                </>
-              }
-            />
-            <Route
-              path="profile"
-              element={
-                <MyProfilePage
-                  key={JSON.stringify(myProfile)}
-                  profile={myProfile}
-                  email={auth.user?.email ?? '로그인 연결 전 · 이 브라우저에 저장돼요'}
-                  onSave={saveMyProfile}
-                  onCancel={() => navigate('recommend')}
-                />
-              }
-            />
-            <Route
-              path="explore"
-              element={
-                <ExplorePage
-                  kind={kind}
-                  setKind={setKind}
-                  filters={filters}
-                  setFilters={setFilters}
-                  mode={mode}
-                  onMode={changeMode}
-                  profile={profile}
-                  savedData={savedData}
-                  onSave={saveBenefit}
-                  onPlan={planBenefit}
-                  onDetail={setDetailId}
-                  onProfile={openProfile}
-                  onReset={resetDemo}
-                  onToast={showToast}
-                  onChat={() => navigate('chat')}
-                  live={notices.source === 'api'}
-                  refreshKey={(auth.user?.id ?? 'guest') + ':' + notices.version}
-                />
-              }
-            />
-            <Route
-              path="chat"
-              element={
-                <ChatPage
-                  chat={chat}
-                  profile={profile}
-                  onProfile={openProfile}
-                  onDetail={setDetailId}
-                  navigate={navigate}
-                  renderCard={renderCard}
-                />
-              }
-            />
-            <Route
-              path="saved"
-              element={
-                <SavedPage
-                  items={savedData.saved.map(findBenefit).filter(Boolean)}
-                  renderCard={renderCard}
-                  onExplore={() => navigate('explore')}
-                />
-              }
-            />
-            <Route
-              path="plan"
-              element={
-                <PlanPage
-                  savedData={savedData}
-                  profile={profile}
-                  onDetail={setDetailId}
-                  onPlan={planBenefit}
-                  onSaved={() => navigate('saved')}
-                  onExplore={() => navigate('explore')}
-                  onToast={showToast}
-                />
-              }
-            />
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-          <Route path="admin" element={<AdminLayout />}>
-            <Route index element={<AdminPending title="운영 요약" />} />
-            <Route path="runs" element={<AdminPending title="실행 이력·오류" />} />
-            <Route
-              path="system"
-              element={<AdminPending title="서버·API 상태" />}
-            />
-            <Route
-              path="deployments"
-              element={<AdminPending title="배포 이력" />}
-            />
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-        </Routes>
-      </Suspense>
+              path="app"
+              element={<UserLayout header={userHeader} footer={footer} />}
+            >
+              <Route
+                index
+                element={
+                  <>
+                  {briefingCard}
+                  <RecommendPage
+                    myProfile={myProfile}
+                    judgeProfile={profile}
+                    renderCard={renderCard}
+                    onEdit={() => navigate('profile')}
+                    onExplore={() => navigate('explore')}
+                    onChat={() => navigate('chat')}
+                    live={notices.source === 'api'}
+                    refreshKey={(auth.user?.id ?? 'guest') + ':' + notices.version}
+                  />
+                  </>
+                }
+              />
+              <Route
+                path="profile"
+                element={
+                  <MyProfilePage
+                    key={JSON.stringify(myProfile)}
+                    profile={myProfile}
+                    email={auth.user?.email ?? '로그인 연결 전 · 이 브라우저에 저장돼요'}
+                    onSave={saveMyProfile}
+                    onCancel={() => navigate('recommend')}
+                  />
+                }
+              />
+              <Route
+                path="explore"
+                element={
+                  <ExplorePage
+                    kind={kind}
+                    setKind={setKind}
+                    filters={filters}
+                    setFilters={setFilters}
+                    mode={mode}
+                    onMode={changeMode}
+                    profile={profile}
+                    savedData={savedData}
+                    onSave={saveBenefit}
+                    onPlan={planBenefit}
+                    onDetail={setDetailId}
+                    onProfile={openProfile}
+                    onReset={resetDemo}
+                    onToast={showToast}
+                    onChat={() => navigate('chat')}
+                    live={notices.source === 'api'}
+                    refreshKey={(auth.user?.id ?? 'guest') + ':' + notices.version}
+                  />
+                }
+              />
+              <Route
+                path="chat"
+                element={
+                  <ChatPage
+                    chat={chat}
+                    profile={profile}
+                    onProfile={openProfile}
+                    onDetail={setDetailId}
+                    navigate={navigate}
+                    renderCard={renderCard}
+                  />
+                }
+              />
+              <Route
+                path="saved"
+                element={
+                  <SavedPage
+                    items={savedData.saved.map(findBenefit).filter(Boolean)}
+                    renderCard={renderCard}
+                    onExplore={() => navigate('explore')}
+                  />
+                }
+              />
+              <Route
+                path="plan"
+                element={
+                  <PlanPage
+                    savedData={savedData}
+                    profile={profile}
+                    onDetail={setDetailId}
+                    onPlan={planBenefit}
+                    onSaved={() => navigate('saved')}
+                    onExplore={() => navigate('explore')}
+                    onToast={showToast}
+                  />
+                }
+              />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+            <Route path="admin" element={<AdminLayout />}>
+              <Route index element={<AdminPending title="운영 요약" />} />
+              <Route path="runs" element={<AdminPending title="실행 이력·오류" />} />
+              <Route
+                path="system"
+                element={<AdminPending title="서버·API 상태" />}
+              />
+              <Route
+                path="deployments"
+                element={<AdminPending title="배포 이력" />}
+              />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+        </Suspense>
+      </RouteErrorBoundary>
       {item && (
         <Modal
           id="detailDialog"
