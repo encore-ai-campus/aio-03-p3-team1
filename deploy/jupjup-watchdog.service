@@ -1,0 +1,13 @@
+[Unit]
+Description=Jupjup auto recovery
+After=docker.service
+Wants=docker.service
+
+[Service]
+ExecStartPre=/bin/sleep 45
+ExecStart=/usr/bin/python3 -u /opt/jupjup/watchdog.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

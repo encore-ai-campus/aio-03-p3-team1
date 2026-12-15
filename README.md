@@ -39,7 +39,8 @@ API 문서는 실행 후 `http://127.0.0.1:8000/docs`에서 확인합니다. 환
 | --- | --- |
 | `Dockerfile` | 백엔드 이미지. 프런트 이미지는 프런트 저장소의 `Dockerfile`로 만듭니다. |
 | `deploy/compose.yaml`, `deploy/Caddyfile` | 컨테이너 구성과 HTTPS 설정 |
-| `deploy/server-deploy.sh` | 서버에서 실행하는 배포 스크립트 |
+| `deploy/server-deploy.sh` | 서버에서 실행하는 배포 스크립트. 새 버전이 정상으로 켜지지 않으면 이전 버전으로 되돌립니다. |
+| `deploy/watchdog.py`, `deploy/jupjup-watchdog.service` | 자동 복구 프로그램과 systemd 설정 |
 
 이미지는 ECR의 `jupjup-api`, `jupjup-web`에 같은 버전 이름으로 올립니다. 한 번 쓴 버전 이름은 다시 쓸 수 없습니다. 아래는 두 저장소가 나란히 있을 때 백엔드 폴더에서 실행하는 예시입니다.
 
@@ -58,6 +59,29 @@ docker push "${REGISTRY}/jupjup-web:${TAG}"
 - 비밀값은 Parameter Store의 `/jupjup/api-env`에 `.env` 형식으로 보관합니다. 값을 바꾼 뒤 다시 배포해야 반영됩니다.
 - 도메인을 바꾸려면 DNS를 서버 IP로 연결하고 서버의 `/opt/jupjup/site-domain`을 고친 뒤 다시 배포합니다.
 - `deploy/` 파일을 고치면 서버의 `/opt/jupjup/`에도 복사해야 합니다.
+
+### 자동 복구
+
+`watchdog.py`가 15초마다 api, web, caddy를 차례로 점검합니다. 세 번 연속 응답이 없으면 원인에 맞게 조치합니다.
+
+| 상황 | 조치 |
+| --- | --- |
+| 응답 없음 | 재시작 → 컨테이너 새로 만들기 → 이전 정상 버전으로 되돌리기. 최근 15분 안에 같은 문제가 반복되면 다음 단계로 넘어갑니다. |
+| api는 응답하지만 DB를 쓸 수 없음 | 재시작으로 고칠 수 없으므로 기록만 하고 회복을 기다립니다. |
+| 모든 단계 실패 | 30분 동안 자동 조치를 멈추고 사람이 확인하도록 기록합니다. |
+
+이전 버전으로 되돌리기는 정상으로 배포된 버전이 두 개 이상일 때 동작합니다. 서버 자체가 꺼지거나 OpenAI 호출만 실패하는 문제는 다루지 않습니다.
+
+서버에서 쓰는 명령입니다.
+
+```sh
+sudo cat /opt/jupjup/state/events.jsonl      # 감지·복구 기록
+sudo systemctl stop jupjup-watchdog          # 점검 작업 전에 자동 복구 멈추기
+sudo systemctl start jupjup-watchdog         # 다시 켜기
+sudo docker kill -s STOP jupjup-api-1        # 시연: 백엔드를 응답 없는 상태로 만들기
+```
+
+`/opt/jupjup/alert-webhook` 파일에 Discord 웹훅 주소를 넣으면 같은 내용을 Discord로도 보냅니다.
 
 ## 폴더 구조
 

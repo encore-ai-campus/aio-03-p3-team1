@@ -17,7 +17,9 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    # 8000번 포트는 외부에 열지 않는다. web만 내부 이름 api로 접근한다.
+    # 외부에는 열지 않는다. web은 내부 이름 api로 접근하고, 이 포트는 서버 안의 watchdog.py만 쓴다.
+    ports:
+      - "${API_BIND:-127.0.0.1:18000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health/ready', timeout=8)"]
       interval: 30s
@@ -38,6 +40,8 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    ports:
+      - "${WEB_BIND:-127.0.0.1:18080}:8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 30s
