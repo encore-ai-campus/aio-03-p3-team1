@@ -2,6 +2,8 @@
 // 코드를 그대로 저장해 두면 서버 연결 후 notice.conditions와 바로 대조할 수 있다.
 // 인증 서버 연결 전에는 이 브라우저에만 저장한다.
 
+import { incomeBands } from '../../shared/backend.js'
+
 const storageKey = 'benefit-guardian-my-profile-v1'
 
 export const sidoList = [
@@ -200,13 +202,6 @@ export function profileChips(profile) {
 
 // 시연 데이터의 판정 함수(judge)가 쓰는 형식으로 바꾼다.
 // 서버 연결 후에는 코드를 그대로 보내고 서버가 판정한다.
-const incomeBand = {
-  JA0201: 'low',
-  JA0202: 'mid',
-  JA0203: 'mid',
-  JA0204: 'high',
-  JA0205: 'high',
-}
 const studentCodes = ['JA0317', 'JA0318', 'JA0319', 'JA0320']
 const familyCodes = ['JA0411', 'JA0403', 'JA0414']
 
@@ -229,7 +224,8 @@ export function toJudgeProfile(profile) {
     age: profile.age,
     region: [profile.sido, profile.sigungu].join(' ').trim(),
     job,
-    income: incomeBand[profile.income] ?? 'unknown',
+    income: incomeBands[profile.income] ?? 'unknown',
+    incomeCode: incomeBands[profile.income] ? profile.income : '',
     household,
     housing: profile.household.includes('JA0412') ? 'rent' : 'unknown',
     bizRegion: biz ? profile.bizSido : '',
@@ -290,7 +286,9 @@ export function fromJudgeProfile(previous, next, my) {
     else if (next.job === 'student' && !result.status.some((c) => studentCodes.includes(c)))
       result.status = withCode(result.status, 'JA0320')
   }
-  if (changed('income') && incomeBand[result.income] !== next.income) {
+  if (changed('incomeCode') && incomeBands[next.incomeCode] === next.income) {
+    result.income = next.incomeCode
+  } else if (changed('income') && incomeBands[result.income] !== next.income) {
     result.income = { low: 'JA0201', mid: 'JA0203', high: 'JA0204' }[next.income] ?? result.income
   }
   if (changed('household')) {

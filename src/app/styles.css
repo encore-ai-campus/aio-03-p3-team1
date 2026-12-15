@@ -2017,6 +2017,12 @@ ul {
 .bubble-markdown ol {
   list-style: decimal;
 }
+.bubble-markdown a {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .bubble-markdown strong {
   color: #33476f;
   font-weight: 700;
@@ -4796,6 +4802,11 @@ dialog::backdrop {
 /* 혜택 탐색 페이지 나누기 (20건씩) */
 .list-anchor {
   scroll-margin-top: 90px;
+}
+.search-corrected {
+  margin: 0 0 16px;
+  color: #5a6c92;
+  font-size: 14px;
 }
 .benefit-grid.is-loading {
   opacity: 0.55;

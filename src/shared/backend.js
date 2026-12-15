@@ -20,12 +20,30 @@ const compact = (object) => {
   return entries.length ? Object.fromEntries(entries) : null
 }
 
+// 기준 중위소득 구간 코드(정부24) → 화면의 세 구간
+export const incomeBands = {
+  JA0201: 'low',
+  JA0202: 'mid',
+  JA0203: 'mid',
+  JA0204: 'high',
+  JA0205: 'high',
+}
+
+// 자세한 소득 구간을 알면 함께 보내 상담에서 다시 묻지 않게 한다.
+// 조건 창에서 넓은 구간만 바꿔 서로 맞지 않으면 예전 코드를 지운다(null).
+function incomeCode(profile) {
+  if (known(profile.income) === undefined) return undefined
+  if (incomeBands[profile.incomeCode] === profile.income) return profile.incomeCode
+  return profile.income === 'low' ? 'JA0201' : null
+}
+
 export function toConditions(profile) {
   return {
     personal: compact({
       residence: known(profile.region?.trim()),
       age_years: number(profile.age),
       income_band: known(profile.income),
+      income_code: incomeCode(profile),
       employment_status: known(profile.job),
       household_type: known(profile.household),
       housing_status: known(profile.housing),
@@ -48,7 +66,8 @@ export function fromConditions(conditions) {
     Object.entries({
       region: personal.residence,
       age: text(personal.age_years),
-      income: personal.income_band,
+      income: incomeBands[personal.income_code] ?? personal.income_band,
+      incomeCode: personal.income_code,
       job: personal.employment_status,
       household: personal.household_type,
       housing: personal.housing_status,
@@ -254,7 +273,13 @@ export async function fetchBenefitPage({ kind, query, category, status, sort, pa
     ? '/api/v1/consultations/turns/' + encodeURIComponent(consultationId) + '/benefits'
     : '/api/v1/benefits'
   const result = await call(endpoint + '?' + params)
-  return { items: result.items.map(toBenefit), total: result.total, conditions: result.conditions, scope: result.scope }
+  return {
+    items: result.items.map(toBenefit),
+    total: result.total,
+    conditions: result.conditions,
+    scope: result.scope,
+    correctedQuery: result.corrected_query ?? '',
+  }
 }
 
 // 백엔드 분야 값(정부24 서비스분야 · 기업마당 지원분야) — 탐색 화면 분야 선택에 쓴다.

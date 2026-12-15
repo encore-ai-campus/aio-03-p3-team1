@@ -19,10 +19,10 @@ export function useBenefitPage({ enabled, kind, query, category, status, sort, p
     let active = true
     setState((current) => ({ ...current, loading: true, error: '' }))
     fetchBenefitPage({ kind, query: debounced, category, status, sort, page, pageSize: PAGE_SIZE, consultationId })
-      .then(({ items, total, conditions, scope }) => {
+      .then(({ items, total, conditions, scope, correctedQuery }) => {
         if (!active) return
         items.forEach(addBenefit)
-        setState({ items, total, conditions, scope, loading: false, error: '' })
+        setState({ items, total, conditions, scope, correctedQuery, searched: debounced, loading: false, error: '' })
       })
       .catch((error) => {
         if (!active) return
