@@ -2160,6 +2160,45 @@ ul {
   font-size: 14px;
   text-align: left;
 }
+/* 상담 후보 한 건: 왼쪽에 제목과 이유 목록, 오른쪽 끝에 자격 상태 */
+.chat-result-main {
+  flex: 1;
+  min-width: 0;
+}
+.chat-result-item:has(.chat-result-main) {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 14px;
+}
+.chat-result-main > button,
+.chat-result-main > a {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.chat-result-main > button:hover,
+.chat-result-main > a:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.chat-result-item > .status {
+  flex: none;
+}
+.chat-result-reasons {
+  margin: 5px 0 0;
+  padding-left: 16px;
+  list-style: disc;
+  color: #66779b;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.chat-result .chat-cards {
+  margin-top: 18px;
+}
+.chat-result .chat-cards h4 {
+  margin: 0;
+}
 .chat-result .btn {
   margin-top: 13px;
 }
