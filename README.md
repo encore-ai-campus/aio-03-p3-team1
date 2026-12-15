@@ -39,26 +39,28 @@ API 문서는 실행 후 `http://127.0.0.1:8000/docs`에서 확인합니다. 환
 | --- | --- |
 | `Dockerfile` | 백엔드 이미지. 프런트 이미지는 프런트 저장소의 `Dockerfile`로 만듭니다. |
 | `deploy/compose.yaml`, `deploy/Caddyfile` | 컨테이너 구성과 HTTPS 설정 |
-| `deploy/server-deploy.sh` | 서버에서 실행하는 배포 스크립트. 새 버전이 정상으로 켜지지 않으면 이전 버전으로 되돌립니다. |
+| `deploy/server-deploy.sh` | 서버에서 실행하는 배포 스크립트. 새 버전을 옆에서 먼저 켜 보고 정상일 때만 교체합니다. |
+| `.github/workflows/deploy.yml` | 시험과 자동 배포. 프런트 저장소에도 같은 파일이 있습니다. |
 | `deploy/watchdog.py`, `deploy/jupjup-watchdog.service` | 자동 복구 프로그램과 systemd 설정 |
 
-이미지는 ECR의 `jupjup-api`, `jupjup-web`에 같은 버전 이름으로 올립니다. 한 번 쓴 버전 이름은 다시 쓸 수 없습니다. 아래는 두 저장소가 나란히 있을 때 백엔드 폴더에서 실행하는 예시입니다.
+### 자동 배포
+
+팀 저장소 `main`에 병합되면 GitHub Actions가 시험 → 이미지 만들기 → ECR 업로드 → 서버 교체 → 사이트 확인을 차례로 실행합니다. 백엔드와 프런트는 따로 배포됩니다. 문서(`.md`)만 바뀌면 배포하지 않습니다. 진행 상황과 실패 원인은 저장소의 Actions 탭에서 봅니다.
+
+- 새 버전이 켜지지 않으면 교체하지 않으므로 사이트는 이전 버전 그대로입니다.
+- 정상 배포 때도 교체하는 몇 초 동안 요청이 실패할 수 있습니다.
+- GitHub에는 AWS 키를 저장하지 않습니다. 팀 저장소의 `main`에서 실행할 때만 IAM 역할 `jupjup-github-api`, `jupjup-github-web`을 잠시 빌려 씁니다.
+- DB 변경(`supabase/migrations/`)은 자동으로 적용되지 않습니다. 필요한 변경은 병합하기 전에 적용하세요.
+
+이전 버전으로 직접 되돌리려면 AWS Systems Manager의 Session Manager로 EC2 `jupjup-server`에 접속해 실행합니다. 버전 이름은 ECR에서 확인합니다.
 
 ```sh
-TAG=release-02
-REGISTRY=<AWS 계정 ID>.dkr.ecr.ap-northeast-2.amazonaws.com
-aws ecr get-login-password --region ap-northeast-2 | docker login --username AWS --password-stdin "$REGISTRY"
-docker build --platform linux/amd64 -t "${REGISTRY}/jupjup-api:${TAG}" .
-docker build --platform linux/amd64 -t "${REGISTRY}/jupjup-web:${TAG}" ../aio-03-p3-1team-frontend
-docker push "${REGISTRY}/jupjup-api:${TAG}"
-docker push "${REGISTRY}/jupjup-web:${TAG}"
+sudo /opt/jupjup/server-deploy.sh api sha-0123456789ab   # 화면은 api 대신 web
 ```
-
-그다음 AWS Systems Manager의 Session Manager로 EC2 `jupjup-server`에 접속해 `sudo /opt/jupjup/server-deploy.sh release-02`를 실행합니다. 이전 버전 이름으로 다시 실행하면 되돌릴 수 있습니다. 교체하는 동안 잠깐 접속이 끊기며, DB 변경은 되돌아가지 않습니다.
 
 - 비밀값은 Parameter Store의 `/jupjup/api-env`에 `.env` 형식으로 보관합니다. 값을 바꾼 뒤 다시 배포해야 반영됩니다.
 - 도메인을 바꾸려면 DNS를 서버 IP로 연결하고 서버의 `/opt/jupjup/site-domain`을 고친 뒤 다시 배포합니다.
-- `deploy/` 파일을 고치면 서버의 `/opt/jupjup/`에도 복사해야 합니다.
+- `deploy/` 파일은 자동으로 배포되지 않습니다. 고치면 서버의 `/opt/jupjup/`에도 복사해야 합니다.
 
 ### 자동 복구
 

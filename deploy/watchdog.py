@@ -100,26 +100,24 @@ class Server:
         self._compose("rm", "--stop", "--force", service)
         self._compose("up", "-d", "--no-deps", service)
 
-    def previous_tag(self) -> str | None:
-        path = self.state / "previous-good"
+    def previous_tag(self, service: str) -> str | None:
+        path = self.state / f"{service}-previous"
         tag = path.read_text().strip() if path.exists() else ""
-        return tag if tag and tag != self.settings()["IMAGE_TAG"] else None
+        return tag if tag and tag != self.settings()[f"{service.upper()}_TAG"] else None
 
-    def rollback(self) -> None:
+    def rollback(self, service: str) -> None:
         """이미 서버에 있는 이전 이미지로 되돌린다. AWS에 접속하지 않아도 된다."""
-        tag = self.previous_tag()
+        tag = self.previous_tag(service)
+        name = f"{service.upper()}_TAG="
         path = self.home / ".env.deploy"
-        lines = [f"IMAGE_TAG={tag}" if line.startswith("IMAGE_TAG=") else line for line in path.read_text().splitlines()]
+        lines = [name + tag if line.startswith(name) else line for line in path.read_text().splitlines()]
         temporary = self.home / ".env.deploy.new"
         temporary.write_text("\n".join(lines) + "\n")
         temporary.chmod(0o600)
         temporary.replace(path)
-        previous_env = self.home / ".env.prev"
-        if previous_env.exists():
-            previous_env.replace(self.home / ".env")
-        self._compose("up", "-d", "--force-recreate", "--no-deps", "api", "web")
-        (self.state / "current-good").write_text(tag + "\n")
-        (self.state / "previous-good").unlink(missing_ok=True)
+        self._compose("up", "-d", "--force-recreate", "--no-deps", service)
+        (self.state / f"{service}-current").write_text(tag + "\n")
+        (self.state / f"{service}-previous").unlink(missing_ok=True)
 
     @contextmanager
     def lock(self):
@@ -217,8 +215,8 @@ class Watchdog:
             action, label = "restart", "재시작"
         elif "recreate" not in done:
             action, label = "recreate", "컨테이너 새로 만들기"
-        elif service != "caddy" and "rollback" not in done and self.server.previous_tag():
-            action, label = "rollback", f"이전 버전({self.server.previous_tag()})으로 되돌리기"
+        elif service != "caddy" and "rollback" not in done and self.server.previous_tag(service):
+            action, label = "rollback", f"이전 버전({self.server.previous_tag(service)})으로 되돌리기"
         else:
             self.gave_up[service] = now
             self.event("gave_up", service, f"{service} 자동 복구에 실패했어요. 사람이 확인해야 해요.")
@@ -226,10 +224,7 @@ class Watchdog:
 
         self.event("recovering", service, f"{service} 응답 없음. 복구 조치: {label}", action=action)
         tried.append((now, action))
-        if action == "rollback":
-            self.server.rollback()
-        else:
-            getattr(self.server, action)(service)
+        getattr(self.server, action)(service)
         if self._wait(service):
             self.failures[service] = 0
             seconds = round(self.clock() - now)

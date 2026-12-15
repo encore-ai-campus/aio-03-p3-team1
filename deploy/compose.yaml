@@ -1,13 +1,13 @@
 # 프런트(web)와 백엔드(api)를 서버 한 대에서 함께 실행한다.
 # 요청 순서: 브라우저 → caddy(HTTPS) → web(화면) → api
-# 필요한 값: IMAGE_REGISTRY(이미지 주소), IMAGE_TAG(배포 버전), SITE_DOMAIN(사이트 주소).
+# 필요한 값: IMAGE_REGISTRY(이미지 주소), API_TAG·WEB_TAG(배포 버전), SITE_DOMAIN(사이트 주소).
 # 서버에서는 server-deploy.sh가 같은 폴더의 .env.deploy에 적는다.
 # 백엔드 비밀값은 같은 폴더의 .env에 두고 읽기 전용으로 연결한다.
 name: jupjup
 
 services:
   api:
-    image: ${IMAGE_REGISTRY:?IMAGE_REGISTRY 값이 필요합니다}/jupjup-api:${IMAGE_TAG:?IMAGE_TAG 값이 필요합니다}
+    image: ${IMAGE_REGISTRY:?IMAGE_REGISTRY 값이 필요합니다}/jupjup-api:${API_TAG:?API_TAG 값이 필요합니다}
     platform: linux/amd64
     restart: unless-stopped
     volumes:
@@ -34,7 +34,7 @@ services:
         max-file: "3"
 
   web:
-    image: ${IMAGE_REGISTRY}/jupjup-web:${IMAGE_TAG}
+    image: ${IMAGE_REGISTRY}/jupjup-web:${WEB_TAG:?WEB_TAG 값이 필요합니다}
     platform: linux/amd64
     restart: unless-stopped
     depends_on:

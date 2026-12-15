@@ -1,4 +1,5 @@
 import importlib.util
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from unittest import TestCase
@@ -31,11 +32,11 @@ class FakeServer:
     def recreate(self, service):
         self._act("recreate", service)
 
-    def rollback(self):
+    def rollback(self, service):
         self.previous = None
-        self._act("rollback", "api")
+        self._act("rollback", service)
 
-    def previous_tag(self):
+    def previous_tag(self, service):
         return self.previous
 
     @contextmanager
@@ -118,3 +119,22 @@ class WatchdogTest(TestCase):
         server.free = False
         self.run_ticks(server, 10)
         self.assertEqual(server.actions, [])
+
+
+class RollbackTest(TestCase):
+    def test_rollback_changes_only_the_broken_service(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / ".env.deploy").write_text("IMAGE_REGISTRY=r\nAPI_TAG=new\nWEB_TAG=web-1\nSITE_DOMAIN=d\n")
+            server = watchdog.Server(home)
+            (server.state / "api-previous").write_text("old\n")
+            commands = []
+            server._compose = lambda *args: commands.append(args) or True
+
+            self.assertIsNone(server.previous_tag("web"))
+            server.rollback("api")
+
+            self.assertEqual(server.settings(), {"IMAGE_REGISTRY": "r", "API_TAG": "old", "WEB_TAG": "web-1", "SITE_DOMAIN": "d"})
+            self.assertEqual(commands, [("up", "-d", "--force-recreate", "--no-deps", "api")])
+            self.assertIsNone(server.previous_tag("api"))
+            self.assertEqual((server.state / "api-current").read_text(), "old\n")
