@@ -10,6 +10,8 @@ export function useBenefits(userKey) {
   const [state, setState] = useState({
     source: 'demo',
     loading: !isDemoMode,
+    // 목록을 새로 불러온 횟수. 목록이 바뀌면 따로 추가한 혜택이 지워지므로 다시 채울 때 쓴다.
+    loads: 0,
     total: demoBenefits.length,
     sources: [],
   })
@@ -23,12 +25,24 @@ export function useBenefits(userKey) {
         if (!active) return
         if (!items.length) throw new Error('empty')
         setBenefits(items, 'api')
-        setState({ source: 'api', loading: false, total, totals, sources })
+        setState((current) => ({
+          source: 'api',
+          loading: false,
+          loads: current.loads + 1,
+          total,
+          totals,
+          sources,
+        }))
       })
       .catch(() => {
         if (!active) return
         setBenefits(demoBenefits, 'demo')
-        setState((current) => ({ ...current, source: 'demo', loading: false }))
+        setState((current) => ({
+          ...current,
+          source: 'demo',
+          loading: false,
+          loads: current.loads + 1,
+        }))
       })
     return () => {
       active = false
