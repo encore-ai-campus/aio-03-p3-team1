@@ -89,7 +89,9 @@ def merge_recommendation_checks(
     plan: Recommendation, row: dict, notice_checks: list[ConditionCheck],
 ) -> list[ConditionCheck]:
     """Put the region and target checks first, then the notice's own condition checks."""
-    own = [check for check in notice_checks if check.field not in {"residence", "location", "target"}]
+    # The plan checks a region only when both the user's and the notice's are known.
+    replaced = {"residence", "location", "target"} if plan.location and row.get("region") else {"target"}
+    own = [check for check in notice_checks if check.field not in replaced]
     return recommendation_checks(plan, row, include_review=False) + own
 
 
@@ -97,9 +99,9 @@ def recommendation_checks(plan: Recommendation, row: dict, *, include_review: bo
     """Report only what was actually checked; the notice's own criteria still need review."""
     checks = []
     region = row.get("region")
-    if plan.location:
+    if plan.location and region:
         field_name = "residence" if plan.source == "gov24" else "location"
-        if not region or " ".join(region.split()) in NATIONWIDE:
+        if " ".join(region.split()) in NATIONWIDE:
             reason = "전국 대상 공고예요."
         else:
             reason = f"{region} 공고예요."

@@ -259,7 +259,7 @@ class BenefitsTests(TestCase):
 
         def get_conditions(user_id):
             self.assertEqual(user_id, USER_ID)
-            return ConfirmedConditions(personal=PersonalConditions(age_years=29))
+            return ConfirmedConditions(personal=PersonalConditions(age_years=29, residence="서울"))
 
         app.state.user_state = SimpleNamespace(get_conditions=get_conditions)
         app.include_router(router)

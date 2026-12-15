@@ -114,6 +114,8 @@ class Candidate(BaseModel):
     apply_method: str | None = None
     target: str | None = None
     summary: str | None = None
+    # 제출 서류 이름. None이면 수집한 자료에 서류 정보가 없다는 뜻이다.
+    documents: list[str] | None = None
     recommendation_reasons: list[str] = Field(default_factory=list)
 
 

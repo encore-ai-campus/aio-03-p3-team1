@@ -2,7 +2,9 @@ import re
 
 from app.core.database import Database
 from app.core.regions import eligible_notice_regions
-from app.features.benefits.matching import assess_conditions, condition_location, location_rank_token, notice_requirement_checks, verdict_of
+from app.features.benefits.matching import (
+    assess_conditions, condition_location, eligibility_gap_checks, location_rank_token, notice_requirement_checks, verdict_of,
+)
 from app.features.benefits.recommend import (
     PERSONAL_TARGETS, Recommendation, merge_recommendation_checks, plan_recommendation,
     recommendation_reasons, relevance_score,
@@ -72,6 +74,7 @@ def _benefit(
     criteria = row["criteria"]
     verdict, checks = assess_conditions(source, criteria if isinstance(criteria, (dict, list)) else {}, conditions)
     checks.extend(notice_requirement_checks(row, conditions))
+    checks.extend(eligibility_gap_checks(row, conditions))
     verdict = verdict_of(checks)
     if plan is not None:
         # Add what the recommendation itself checked (region, target) to the notice's own checks.
