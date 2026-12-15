@@ -121,10 +121,18 @@ class ChatTurnRequest(RequestModel):
     confirmed_conditions: ConfirmedConditions | None = None
 
 
+class ChatChoice(BaseModel):
+    """A quick reply the chat shows as a button; pressing it sends `message` as the next turn."""
+
+    label: str
+    message: str
+
+
 class ChatTurnResponse(BaseModel):
     turn_id: UUID
     kind: Literal["clarification", "results", "follow_up"]
     message: str
+    choices: list[ChatChoice] = Field(default_factory=list)
     result: ConsultationResponse | None = None
     condition_updates: ConfirmedConditions | None = None
 
