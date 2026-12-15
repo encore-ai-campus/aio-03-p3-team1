@@ -1,5 +1,6 @@
 import { Link, Outlet } from 'react-router'
 import { paths } from '../routes.js'
+import PageTransition from '../../shared/PageTransition.jsx'
 
 // 비로그인 공개 영역: 브랜드 랜딩
 export default function PublicLayout({ header, footer }) {
@@ -7,7 +8,9 @@ export default function PublicLayout({ header, footer }) {
     <div className="layout layout-public">
       {header}
       <main id="main">
-        <Outlet />
+        <PageTransition>
+          <Outlet />
+        </PageTransition>
       </main>
       {footer}
     </div>
