@@ -1,0 +1,31 @@
+{$SITE_DOMAIN} {
+	header Strict-Transport-Security "max-age=86400"
+
+	@api path /api/* /health/ready
+	handle @api {
+		# 두 백엔드에 번갈아 보낸다. 5초마다 확인해 응답 없는 쪽은 빼고, 회복되면 다시 넣는다.
+		# DB가 끊긴 것은 백엔드를 바꿔도 같으므로 여기서는 서버가 살아 있는지만 본다.
+		reverse_proxy api-1:8000 api-2:8000 {
+			lb_policy round_robin
+			lb_try_duration 5s
+			fail_duration 10s
+			health_uri /api/version
+			health_interval 5s
+			health_timeout 3s
+			header_down X-Served-By {http.reverse_proxy.upstream.hostport}
+		}
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+}
+
+# 처음에 쓰던 주소로 들어와도 지금 주소로 보낸다.
+13-124-100-131.sslip.io {
+	redir https://{$SITE_DOMAIN}{uri}
+}
+
+# IP 주소 등 다른 이름으로 http 접속하면 사이트 주소로 보낸다.
+:80 {
+	redir https://{$SITE_DOMAIN}{uri}
+}

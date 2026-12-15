@@ -9,6 +9,8 @@ class Settings(BaseSettings):
         env_file=".env", env_file_encoding="utf-8", env_ignore_empty=True, extra="ignore"
     )
 
+    # 배포할 때 compose.yaml이 이미지 버전을 넣는다. 배포·복구 뒤 실제로 바뀐 버전을 확인하는 데 쓴다.
+    app_version: str = "local"
     database_url: SecretStr | None = None
     supabase_url: AnyHttpUrl | None = None
     supabase_publishable_key: SecretStr | None = None
