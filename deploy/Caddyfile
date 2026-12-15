@@ -3,6 +3,11 @@
 	reverse_proxy web:8080
 }
 
+# 처음에 쓰던 주소로 들어와도 지금 주소로 보낸다.
+13-124-100-131.sslip.io {
+	redir https://{$SITE_DOMAIN}{uri}
+}
+
 # IP 주소 등 다른 이름으로 http 접속하면 사이트 주소로 보낸다.
 :80 {
 	redir https://{$SITE_DOMAIN}{uri}

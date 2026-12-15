@@ -41,7 +41,7 @@ jobs:
       AWS_PAGER: ""
       IMAGE: 686255985190.dkr.ecr.ap-northeast-2.amazonaws.com/jupjup-api
       INSTANCE: i-02ffdd19507750b5f
-      SITE: https://13-124-100-131.sslip.io
+      SITE: https://jupjup-ai.duckdns.org
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2

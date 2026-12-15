@@ -29,7 +29,7 @@ API 문서는 실행 후 `http://127.0.0.1:8000/docs`에서 확인합니다. 환
 
 ## 배포 (AWS EC2)
 
-서비스 주소는 https://13-124-100-131.sslip.io 입니다. 서버 한 대에서 `deploy/compose.yaml`로 컨테이너 세 개를 실행합니다.
+서비스 주소는 https://jupjup-ai.duckdns.org 입니다. 서버 한 대에서 `deploy/compose.yaml`로 컨테이너 세 개를 실행합니다.
 
 ```text
 브라우저 → caddy(HTTPS 인증서) → web(React 화면, Nginx) → api(FastAPI) → Supabase·OpenAI
