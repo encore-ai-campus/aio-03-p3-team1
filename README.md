@@ -29,61 +29,77 @@ API 문서는 실행 후 `http://127.0.0.1:8000/docs`에서 확인합니다. 환
 
 ## 배포 (AWS EC2)
 
-서비스 주소는 https://jupjup-ai.duckdns.org 입니다. 서버 한 대에서 `deploy/compose.yaml`로 컨테이너 세 개를 실행합니다.
+서비스 주소는 https://jupjup-ai.duckdns.org 입니다. 서버 한 대에서 `deploy/compose.yaml`로 화면 1개와 백엔드 2개를 실행합니다.
 
 ```text
-브라우저 → caddy(HTTPS 인증서) → web(React 화면, Nginx) → api(FastAPI) → Supabase·OpenAI
+브라우저 → caddy(HTTPS·요청 분산) ┬ 화면 → web(React, Nginx)
+                                └ /api → api-1, api-2(FastAPI) → Supabase·OpenAI
 ```
+
+caddy는 두 백엔드에 요청을 번갈아 보냅니다. 5초마다 상태를 확인해 응답하지 않는 쪽은 빼고, 회복되면 다시 넣습니다. 응답의 `X-Served-By` 헤더로 어느 백엔드가 처리했는지 볼 수 있습니다. 두 백엔드가 같은 서버에 있으므로 서버 자체가 꺼지면 함께 멈춥니다.
 
 | 파일 | 역할 |
 | --- | --- |
-| `Dockerfile` | 백엔드 이미지. 프런트 이미지는 프런트 저장소의 `Dockerfile`로 만듭니다. |
-| `deploy/compose.yaml`, `deploy/Caddyfile` | 컨테이너 구성과 HTTPS 설정 |
-| `deploy/server-deploy.sh` | 서버에서 실행하는 배포 스크립트. 새 버전을 옆에서 먼저 켜 보고 정상일 때만 교체합니다. |
+| `Dockerfile` | 백엔드 이미지. 화면 이미지는 프런트 저장소의 `Dockerfile`로 만듭니다. |
+| `deploy/compose.yaml`, `deploy/Caddyfile` | 컨테이너 구성, HTTPS와 요청 분산 |
+| `deploy/release.py` | 서버에서 새 버전을 배포하고 확인하며, 실패하면 되돌립니다. |
+| `deploy/watchdog.py` | 서버에서 계속 점검하고 자동으로 복구합니다. |
+| `deploy/common.py` | 두 프로그램이 함께 쓰는 정상 판단 기준 |
+| `deploy/aws/` | 로그·바깥 점검·경보·대시보드를 만드는 설정(`setup.sh`)과 배포 명령 문서 |
 | `.github/workflows/deploy.yml` | 시험과 자동 배포. 프런트 저장소에도 같은 파일이 있습니다. |
-| `deploy/watchdog.py`, `deploy/jupjup-watchdog.service` | 자동 복구 프로그램과 systemd 설정 |
 
 ### 자동 배포
 
-팀 저장소 `main`에 병합되면 GitHub Actions가 시험 → 이미지 만들기 → ECR 업로드 → 서버 교체 → 사이트 확인을 차례로 실행합니다. 백엔드와 프런트는 따로 배포됩니다. 문서(`.md`)만 바뀌면 배포하지 않습니다. 진행 상황과 실패 원인은 저장소의 Actions 탭에서 봅니다.
+팀 저장소 `main`에 병합되면 GitHub Actions가 시험 → 이미지 만들기 → 서버 배포 → 바깥에서 확인을 차례로 실행합니다. 백엔드와 화면은 따로 배포되며, 문서(`.md`)만 바뀌면 배포하지 않습니다.
 
-- 새 버전이 켜지지 않으면 교체하지 않으므로 사이트는 이전 버전 그대로입니다.
-- 정상 배포 때도 교체하는 몇 초 동안 요청이 실패할 수 있습니다.
+1. 새 버전을 옆에서 먼저 켜서 DB 연결과 공고 조회를 확인합니다. 실패하면 교체하지 않습니다.
+2. 백엔드는 한 개씩 교체하고, 앞의 것이 정상일 때만 다음을 바꿉니다. 화면은 1개라 교체할 때 잠깐 끊길 수 있습니다.
+3. 실제 HTTPS 주소에서 홈 화면, 공고 조회, 실행 버전이 맞는지 확인합니다. 실패하면 이전 버전으로 되돌리고 다시 확인합니다.
+
+| 결과 | 뜻 | 종료 코드 |
+| --- | --- | --- |
+| `release_verified` | 배포하고 확인까지 성공 | 0 |
+| `release_stopped` | 교체 전에 중단. 기존 버전 그대로 | 2 |
+| `release_rolled_back` | 배포는 실패, 이전 버전 정상 동작 확인 | 3 |
+| `release_rollback_failed` | 되돌리기도 실패. 사람이 확인해야 함 | 4 |
+
+- 버전 기록은 정상 동작을 확인한 뒤에만 바꿉니다. 되돌리기에 실패하면 기존 기록을 그대로 둡니다.
+- Actions 실행 화면의 요약에 커밋, 이미지, SSM 명령 번호, 배포 결과가 남습니다.
 - GitHub에는 AWS 키를 저장하지 않습니다. 팀 저장소의 `main`에서 실행할 때만 IAM 역할 `jupjup-github-api`, `jupjup-github-web`을 잠시 빌려 씁니다.
 - DB 변경(`supabase/migrations/`)은 자동으로 적용되지 않습니다. 필요한 변경은 병합하기 전에 적용하세요.
-
-이전 버전으로 직접 되돌리려면 AWS Systems Manager의 Session Manager로 EC2 `jupjup-server`에 접속해 실행합니다. 버전 이름은 ECR에서 확인합니다.
-
-```sh
-sudo /opt/jupjup/server-deploy.sh api sha-0123456789ab   # 화면은 api 대신 web
-```
-
-- 비밀값은 Parameter Store의 `/jupjup/api-env`에 `.env` 형식으로 보관합니다. 값을 바꾼 뒤 다시 배포해야 반영됩니다.
-- 도메인을 바꾸려면 DNS를 서버 IP로 연결하고 서버의 `/opt/jupjup/site-domain`을 고친 뒤 다시 배포합니다.
 - `deploy/` 파일은 자동으로 배포되지 않습니다. 고치면 서버의 `/opt/jupjup/`에도 복사해야 합니다.
 
 ### 자동 복구
 
-`watchdog.py`가 15초마다 api, web, caddy를 차례로 점검합니다. 세 번 연속 응답이 없으면 원인에 맞게 조치합니다.
+`watchdog.py`가 15초마다 api-1, api-2, web, caddy를 점검하고, 세 번 연속 응답이 없으면 조치합니다.
 
 | 상황 | 조치 |
 | --- | --- |
-| 응답 없음 | 재시작 → 컨테이너 새로 만들기 → 이전 정상 버전으로 되돌리기. 최근 15분 안에 같은 문제가 반복되면 다음 단계로 넘어갑니다. |
-| api는 응답하지만 DB를 쓸 수 없음 | 재시작으로 고칠 수 없으므로 기록만 하고 회복을 기다립니다. |
-| 모든 단계 실패 | 30분 동안 자동 조치를 멈추고 사람이 확인하도록 기록합니다. |
+| 응답 없음 | 재시작 → 컨테이너 새로 만들기. 최근 15분 안에 되풀이되면 다음 단계로 넘어갑니다. |
+| 위 조치로 안 되고, 화면이나 두 백엔드 모두 응답 없음 | 이전 버전으로 되돌리고 실제 주소에서 확인합니다. |
+| 백엔드는 응답하지만 DB를 쓸 수 없음 | 재시작으로 고칠 수 없으므로 기록하고 회복을 기다립니다. |
+| 모든 단계 실패 | 30분 동안 자동 조치를 멈추고 사람에게 알립니다. |
 
-이전 버전으로 되돌리기는 정상으로 배포된 버전이 두 개 이상일 때 동작합니다. 서버 자체가 꺼지거나 OpenAI 호출만 실패하는 문제는 다루지 않습니다.
+`process_recovered`는 프로그램만 다시 켜진 것이고, `recovered`는 DB까지 정상인 것입니다. 복구 성공은 `recovered`만 셉니다.
 
-서버에서 쓰는 명령입니다.
+### 운영 확인
+
+- CloudWatch 대시보드 `jupjup`: 경보, 바깥 점검, 배포·복구 기록, 서버 CPU, 컨테이너 오류
+- 로그 그룹(7일 보관): `/jupjup/operations`(배포·복구), `/jupjup/containers`(컨테이너), `/aws/lambda/jupjup-observer`(바깥 점검)
+- Lambda `jupjup-observer`가 서버 밖에서 1분마다 점검하고, 3분 연속 비정상이면 경보 `jupjup-unhealthy`가 울립니다.
+- 배포·복구 결과와 경보는 SNS 주제 `jupjup-alerts`로 보냅니다. 구독한 이메일에서 확인 링크를 눌러야 받을 수 있습니다.
+
+서버 명령은 AWS Systems Manager의 Session Manager로 EC2 `jupjup-server`에 접속해 실행합니다.
 
 ```sh
-sudo cat /opt/jupjup/state/events.jsonl      # 감지·복구 기록
-sudo systemctl stop jupjup-watchdog          # 점검 작업 전에 자동 복구 멈추기
-sudo systemctl start jupjup-watchdog         # 다시 켜기
-sudo docker kill -s STOP jupjup-api-1        # 시연: 백엔드를 응답 없는 상태로 만들기
+sudo python3 /opt/jupjup/release.py api sha-0123456789ab   # 지정한 버전으로 배포(화면은 web)
+sudo cat /opt/jupjup/state/events.jsonl                    # 배포·복구 기록
+sudo systemctl stop jupjup-watchdog                        # 점검 작업 전에 자동 복구 멈추기
+sudo systemctl start jupjup-watchdog                       # 다시 켜기
+sudo docker kill -s STOP jupjup-api-1-1                    # 시연: 백엔드 하나를 응답 없는 상태로 만들기
 ```
 
-`/opt/jupjup/alert-webhook` 파일에 Discord 웹훅 주소를 넣으면 같은 내용을 Discord로도 보냅니다.
+비밀값은 Parameter Store의 `/jupjup/api-env`에 `.env` 형식으로 보관합니다. 값을 바꾼 뒤 백엔드를 다시 배포해야 반영됩니다. 도메인을 바꾸려면 서버의 `/opt/jupjup/.env.deploy`의 `SITE_DOMAIN`, `deploy/aws/setup.sh`, 두 저장소의 `deploy.yml`을 함께 고칩니다.
 
 ## 폴더 구조
 
@@ -124,6 +140,7 @@ tests/                        # API 계약과 접근 권한 시험
 | `GET /api/v1/admin/overview`, `GET /api/v1/admin/runs`, `GET /api/v1/admin/runs/{run_id}`, `GET /api/v1/admin/system` | 허용된 관리자가 실행 건수, 수집·상담 이력, 서버 및 기록된 출처 상태를 읽습니다. |
 | `POST /api/v1/collections` | `X-Collection-Token` 헤더가 `COLLECTION_ADMIN_TOKEN`과 같을 때 정부24·기업마당을 출처별로 몇 페이지(기본 2페이지×50건) 읽어 `notice` 테이블에 `(source, source_id)` 기준으로 upsert하고 `collection_runs`·`collection_source_runs`·`collection_attempts`에 기록합니다. 토큰이 설정되지 않으면 `503 COLLECTION_DISABLED`입니다. |
 | `GET /api/v1/notices` | `keyword`, `target`(`일반`·`사업자`), `source`, `include_closed`, `limit`, `offset`으로 `notice` 테이블만 검색합니다. 로그인은 필요 없고 외부 API는 호출하지 않습니다. |
+| `GET /api/version` | 실행 중인 배포 버전을 `{"app_version":"..."}`으로 반환합니다. DB를 쓰지 않습니다. |
 | `GET /health/ready` | 현재 버전이 사용하는 공고·상담·사용자 상태 테이블과 필드를 읽을 수 있으면 `200 ready`를 반환합니다. |
 
 ### 상담 에이전트 협업
