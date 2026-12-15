@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import Icon from '../../shared/Icon.jsx'
 import BenefitCard from './BenefitCard.jsx'
+import { CardSkeletons } from '../../shared/Skeleton.jsx'
 import { PAGE_SIZE, useBenefitPage } from './useBenefitPage.js'
 import { fromConditions, serverCategories } from '../../shared/backend.js'
 import {
@@ -370,15 +371,19 @@ export default function ExplorePage({
           </div>
         )}
         <div
-          className={'benefit-grid' + (useServer && server.loading ? ' is-loading' : '')}
+          className={
+            'benefit-grid' + (useServer && server.loading && list.length ? ' is-loading' : '')
+          }
           id="exploreCards"
           aria-busy={useServer && server.loading}
         >
           {useServer && server.loading && !list.length ? (
-            <div className="empty">
-              <Icon name="refresh" />
-              <h3>공고를 불러오고 있어요…</h3>
-            </div>
+            <>
+              <span className="sr-only" role="status">
+                공고를 불러오고 있어요…
+              </span>
+              <CardSkeletons count={8} />
+            </>
           ) : list.length ? (
             list.map((item) => (
               <BenefitCard

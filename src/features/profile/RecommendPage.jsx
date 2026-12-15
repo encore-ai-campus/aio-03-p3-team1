@@ -1,5 +1,6 @@
 import { benefits, dayCount, judge } from '../benefits/benefitsData.js'
 import RequestState from '../../shared/RequestState.jsx'
+import { CardSkeletons } from '../../shared/Skeleton.jsx'
 import { completeness, profileChips } from './benefitProfile.js'
 import { useRecommendations } from './useRecommendations.js'
 import './myProfile.css'
@@ -94,7 +95,17 @@ export default function RecommendPage({
         </div>
 
         {live && recommended.loading && (
-          <RequestState status="loading" message="내 조건에 맞는 공고를 고르고 있어요." />
+          <section className="rc-group" aria-busy="true">
+            <h2>
+              내 조건에 맞는 공고를 고르고 있어요 <small>잠시만 기다려 주세요</small>
+            </h2>
+            <span className="sr-only" role="status">
+              내 조건에 맞는 공고를 고르고 있어요.
+            </span>
+            <div className="benefit-grid">
+              <CardSkeletons count={4} />
+            </div>
+          </section>
         )}
         {live && !recommended.loading && recommended.error && (
           <RequestState status="error" message={recommended.error} />

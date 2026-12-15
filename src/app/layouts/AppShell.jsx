@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import Icon from '../../shared/Icon.jsx'
 import { BrandMark, BrandName } from '../../shared/Brand.jsx'
+import PageTransition from '../../shared/PageTransition.jsx'
 
 // 사용자·관리자 영역이 함께 쓰는 틀: 사이드바 + 상단바 + 본문.
 // 900px 이하에서는 사이드바가 메뉴 버튼으로 여닫는 서랍이 된다.
@@ -80,7 +81,9 @@ export default function AppShell({
           <div className="app-top-end">{topEnd}</div>
         </header>
         <main id="main" className="app-main">
-          <Outlet />
+          <PageTransition>
+            <Outlet />
+          </PageTransition>
         </main>
       </div>
     </div>
