@@ -214,6 +214,23 @@ class BenefitsTests(TestCase):
         self.assertEqual(detail.documents[0].title, "소득 증빙")
         self.assertIsNone(catalog.get("gov24.invalid.id"))
 
+    def test_unknown_document_kinds_are_read_as_documents_to_submit(self):
+        documents = [
+            {"id": "memo-1", "title": "신청서", "kind": "memo", "group": "유의사항 확인서", "optional": True},
+            {"id": "official-1", "title": "주민등록초본", "kind": "official"},
+            {"id": "plain", "title": "통장 사본", "kind": None},
+        ]
+        database = StubDatabase([snapshot("gov24", published=True)], [], [{
+            **NOTICE, "archived": False, "published_at": PUBLISHED_AT, "documents": documents,
+        }])
+        catalog = PostgresBenefitCatalog(database)
+        with self.assertLogs("app.features.benefits.schemas", level="WARNING"):
+            page = catalog.search(source="gov24")
+        self.assertEqual([item.kind for item in page.items[0].documents], ["submit", "official", "submit"])
+        detail = catalog.get(make_benefit_id("gov24", EXTERNAL_ID))
+        self.assertEqual(detail.documents[0].group, "유의사항 확인서")
+        self.assertEqual(detail.documents[0].kind, "submit")
+
     def test_imported_notices_are_available_before_first_versioned_collection(self):
         imported = [{
             **NOTICE, "published_at": PUBLISHED_AT, "source_url": "https://plus.gov.kr/benefits/3",
