@@ -105,3 +105,4 @@ class BenefitPage(BaseModel):
     latest_source_runs: dict[Source, UUID] = Field(default_factory=dict, exclude=True)
     recommended_count: int = 0
     review_count: int = 0
+    retrieval_mode: Literal["keyword", "hybrid"] = "keyword"

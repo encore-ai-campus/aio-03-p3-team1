@@ -15,6 +15,8 @@ from app.features.collection.repository import CollectionRepository, PostgresCol
 from app.features.collection.routes import router as collection_router
 from app.features.collection.service import CollectionService
 from app.features.benefits.repository import PostgresBenefitCatalog
+from app.features.benefits.embeddings import Embedder
+from app.features.benefits.hybrid import HybridSearch
 from app.features.benefits.routes import router as benefits_router
 from app.features.consultations.answer import openai_answer_generator, openai_search_planner
 from app.features.consultations.chat import ConsultationChat
@@ -72,7 +74,8 @@ def create_app(
     )
     app.state.supabase_auth = SupabaseAuthenticator(settings) if supabase_auth is None else supabase_auth
     app.state.authenticator = app.state.supabase_auth if authenticator is None else authenticator
-    app.state.benefits = PostgresBenefitCatalog(database) if benefits is None else benefits
+    hybrid = HybridSearch(settings, Embedder(settings)) if settings.hybrid_search_enabled and settings.openai_api_key else None
+    app.state.benefits = PostgresBenefitCatalog(database, hybrid) if benefits is None else benefits
     app.state.user_state = PostgresUserState(database)
     app.state.admin = PostgresAdminRepository(database)
     app.state.admin_user_ids = frozenset(settings.admin_user_ids)

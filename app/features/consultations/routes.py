@@ -8,6 +8,7 @@ from app.core.database import DatabaseUnavailable
 from app.features.benefits.schemas import BenefitKind, BenefitPage, BenefitSort, SOURCE_BY_KIND
 from app.features.consultations.chat import TurnContext
 from app.features.consultations.schemas import ConfirmedConditions, Verdict
+from app.core.model_usage import usage_scope
 from app.features.auth.supabase import current_user
 from app.features.consultations.intake import openai_condition_draft
 from app.features.consultations.schemas import (
@@ -38,7 +39,10 @@ def chat_turn(
     user_id: Annotated[UUID, Depends(current_user)],
 ):
     response.headers["Cache-Control"] = "no-store"
-    return request.app.state.consultation_chat.send(user_id, payload)
+    with usage_scope() as usage:
+        result = request.app.state.consultation_chat.send(user_id, payload)
+        result.model_usage = usage.snapshot()
+        return result
 
 
 @router.get("/turns/{turn_id}/benefits", response_model=ConsultationBenefitPage)

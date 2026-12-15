@@ -7,6 +7,7 @@ from app.core.config import Settings
 from app.features.consultations.agents import SearchPlanner
 from app.features.consultations.schemas import Candidate, Source
 from app.features.consultations.workflow import AnswerGenerator
+from app.core.model_usage import model_call
 
 
 AGENT_ROLES = {
@@ -24,10 +25,10 @@ def openai_search_planner(settings: Settings) -> SearchPlanner | None:
         return None
 
     api_key = settings.openai_api_key.get_secret_value()
-    model = settings.openai_model
+    model = settings.openai_planning_model or settings.openai_model
 
     def plan(source: Source, topic: str) -> str | None:
-        with OpenAI(api_key=api_key, timeout=5, max_retries=0) as client:
+        with model_call("legacy_search", model) as responses, OpenAI(api_key=api_key, timeout=5, max_retries=0) as client:
             response = client.responses.parse(
                 model=model,
                 instructions=(
@@ -41,6 +42,7 @@ def openai_search_planner(settings: Settings) -> SearchPlanner | None:
                 max_output_tokens=256,
                 store=False,
             )
+            responses.append(response)
         result = response.output_parsed
         return result.query if response.status == "completed" and result is not None else None
 
@@ -52,7 +54,7 @@ def openai_answer_generator(settings: Settings) -> AnswerGenerator | None:
         return None
 
     api_key = settings.openai_api_key.get_secret_value()
-    model = settings.openai_model
+    model = settings.openai_answer_model or settings.openai_model
 
     def generate(candidates: list[Candidate]) -> str | None:
         data = [
@@ -64,7 +66,7 @@ def openai_answer_generator(settings: Settings) -> AnswerGenerator | None:
             }
             for item in candidates
         ]
-        with OpenAI(api_key=api_key, timeout=12, max_retries=0) as client:
+        with model_call("answer", model) as responses, OpenAI(api_key=api_key, timeout=12, max_retries=0) as client:
             response = client.responses.create(
                 model=model,
                 instructions=(
@@ -74,9 +76,10 @@ def openai_answer_generator(settings: Settings) -> AnswerGenerator | None:
                     "금액·절차·날짜·링크를 추가하지 마세요. 최종 자격과 신청 방법은 공고 원문을 안내하세요."
                 ),
                 input=json.dumps(data, ensure_ascii=False),
-                max_output_tokens=600,
+                max_output_tokens=500,
                 store=False,
             )
+            responses.append(response)
         if response.status != "completed":
             return None
         return response.output_text.strip() or None

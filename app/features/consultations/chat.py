@@ -117,6 +117,7 @@ class TurnContext(BaseModel):
     region_query: str | None = None
     region_candidates: list[str] = Field(default_factory=list)
     search_queries: dict[str, str | None] = Field(default_factory=dict)
+    reuse_search_plan: bool = False
 
 
 class TurnState(TypedDict, total=False):
@@ -333,8 +334,11 @@ class ConsultationChat:
             set_region(context, None)
             context.pending_region = None
         else:
-            mentions = self.extract_region(message, context.pending_region)
-            value = mentions.business if context.pending_region == "location" else mentions.residence
+            if message in context.region_candidates:
+                value = message
+            else:
+                mentions = self.extract_region(message, context.pending_region)
+                value = mentions.business if context.pending_region == "location" else mentions.residence
             if value and "".join(value.split()) not in "".join(message.split()):
                 value = None
             if value:
@@ -432,9 +436,10 @@ class ConsultationChat:
         result = self.service.submit(state["user_id"], ConsultationRequest(
             question=state["payload"].message, confirmed_conditions=context.conditions,
             search_topic=context.topic, scope=context.scope,
-        ))
+        ), reuse_queries=context.search_queries if context.reuse_search_plan else None)
         result.candidates = result.candidates[:6]
-        context = context.model_copy(update={"candidates": result.candidates, "sources": result.sources, "search_queries": result.search_queries})
+        context = context.model_copy(update={"candidates": result.candidates, "sources": result.sources,
+                                             "search_queries": result.search_queries, "reuse_search_plan": False})
         if not context.skip_questions and len(context.requirements_asked) < 2:
             fields = [
                 check.field for item in result.candidates for check in item.checks
@@ -472,6 +477,7 @@ class ConsultationChat:
                 return {"context": context}
             set_condition(context, "personal", field, value)
         context.pending_requirement = None
+        context.reuse_search_plan = True
         return {"context": context}
 
     @staticmethod

@@ -16,7 +16,7 @@ from app.features.consultations.decisions import SearchAssignment, SpecialistPla
 
 logger = logging.getLogger(__name__)
 SearchPlanner = Callable[[Source, str], str | None]
-PlanningMode = Literal["model", "rules", "fallback"]
+PlanningMode = Literal["model", "rules", "fallback", "cache"]
 MAX_LOOKUP_ATTEMPTS = 2
 SEARCH_TERM = re.compile(r"[0-9A-Za-z가-힣][0-9A-Za-z가-힣 -]{0,59}")
 
@@ -32,6 +32,7 @@ class AgentResult:
     recovered: bool = False
     query: str | None = None
     reasoning: str | None = None
+    retrieval_mode: str = "keyword"
 
 
 class AgentState(TypedDict, total=False):
@@ -46,6 +47,7 @@ class AgentState(TypedDict, total=False):
     assignment: SearchAssignment | None
     feedback: str | None
     reasoning: str | None
+    reuse_decision: bool
 
 
 class SourceSearchAgent:
@@ -70,14 +72,18 @@ class SourceSearchAgent:
     def run(
         self, topic: str | None, conditions: ConfirmedConditions | None, *, preplanned: bool = False,
         assignment: SearchAssignment | None = None, feedback: str | None = None,
+        reuse_decision: bool = False,
     ) -> AgentResult:
         return self._graph.invoke({
             "topic": topic, "conditions": conditions, "preplanned": preplanned, "attempt_count": 0,
             "assignment": assignment, "feedback": feedback,
+            "reuse_decision": reuse_decision,
         })["result"]
 
     def _plan_search(self, state: AgentState) -> AgentState:
         topic = state["topic"]
+        if state["reuse_decision"]:
+            return {"query": topic, "planning_mode": "cache", "reasoning": "동일한 목적의 이전 검색 계획을 재사용하고 변경된 조건을 다시 대조해요."}
         if self._task_planner and state["assignment"]:
             try:
                 decision = self._task_planner(state["assignment"], state["conditions"], state["feedback"])
@@ -149,6 +155,7 @@ class SourceSearchAgent:
             attempt_count=state["attempt_count"], planning_mode=state["planning_mode"],
             database_read=True, recovered=recovered,
             query=state["query"], reasoning=state.get("reasoning"),
+            retrieval_mode=getattr(page, "retrieval_mode", "keyword"),
         )}
 
     def _unavailable(self, state: AgentState, error_code: str) -> AgentState:

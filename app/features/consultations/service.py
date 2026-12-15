@@ -21,8 +21,9 @@ class ConsultationService:
         self._repository = repository
         self._runner = runner
         self._live_steps = runner is not None and "on_step" in inspect.signature(runner).parameters
+        self._reuse_plans = runner is not None and "reuse_queries" in inspect.signature(runner).parameters
 
-    def submit(self, user_id: UUID, payload: ConsultationRequest) -> ConsultationResponse:
+    def submit(self, user_id: UUID, payload: ConsultationRequest, *, reuse_queries: dict | None = None) -> ConsultationResponse:
         request_id = uuid4()
         try:
             self._repository.start(request_id, user_id)
@@ -32,10 +33,12 @@ class ConsultationService:
         try:
             if self._runner is None:
                 raise WorkflowUnavailable
+            options = {}
             if self._live_steps:
-                execution = self._runner(request_id, payload, on_step=lambda item: self._save_step(request_id, item))
-            else:
-                execution = self._runner(request_id, payload)
+                options["on_step"] = lambda item: self._save_step(request_id, item)
+            if self._reuse_plans and reuse_queries:
+                options["reuse_queries"] = reuse_queries
+            execution = self._runner(request_id, payload, **options)
             result = execution.response
             if result.request_id != request_id:
                 raise ValueError("Workflow returned a different request ID")

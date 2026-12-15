@@ -126,6 +126,7 @@ class ConsultationResponse(BaseModel):
     candidates: list[Candidate]
     missing_fields: list[str]
     search_queries: dict[Source, str | None] = Field(default_factory=dict)
+    model_usage: list[dict[str, JsonValue]] = Field(default_factory=list)
 
 
 class ChatTurnRequest(RequestModel):
@@ -153,6 +154,7 @@ class ChatTurnResponse(BaseModel):
     search_topic: str | None = None
     recommended_count: int | None = None
     review_count: int | None = None
+    model_usage: list[dict[str, JsonValue]] = Field(default_factory=list)
 
 
 class TraceStep(BaseModel):

@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     collection_admin_token: SecretStr | None = None
     openai_api_key: SecretStr | None = None
     openai_model: str | None = None
+    openai_planning_model: str | None = None
+    openai_answer_model: str | None = None
+    embedding_model: str = "text-embedding-3-small"
+    hybrid_search_enabled: bool = True
+    hybrid_min_similarity: float = Field(default=0.30, ge=0, le=1)
+    hybrid_candidate_limit: int = Field(default=60, ge=10, le=200)
     admin_user_ids: list[UUID] = Field(default_factory=list)
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"])
     database_timeout_seconds: int = Field(default=3, ge=2)

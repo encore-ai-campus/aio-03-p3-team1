@@ -3,7 +3,10 @@ import re
 
 READ_ONLY = "set transaction isolation level repeatable read read only"
 
-GENERIC_SEARCH_WORDS = {"지원", "지원금", "지원사업", "혜택", "공고", "신청", "사업", "정책", "정보"}
+GENERIC_SEARCH_WORDS = {
+    "지원", "지원금", "지원사업", "혜택", "공고", "신청", "사업", "정책", "정보",
+    "부담", "필요", "추천", "도움",
+}
 TOPIC_SYNONYMS = {
     "구직": ("취업", "일자리", "면접", "직업훈련", "직업 훈련", "취업준비", "구직활동"),
     "취업": ("구직", "일자리", "면접", "직업훈련", "직업 훈련"),
@@ -75,12 +78,13 @@ IMPORTED_NOTICES = f"""
 
 NOTICE_TEXT = """lower(concat_ws(' ', selected.title, selected.category, selected.summary,
                                 selected.target, selected.region, selected.agency))"""
-NOTICE_FILTERS = f"""
-    where (%s::text is null or selected.category = %s)
-      and (%s::text[] is null or exists (
+KEYWORD_FILTER = f"""(%s::text[] is null or exists (
           select 1 from unnest(%s::text[]) as keyword(term)
            where strpos({NOTICE_TEXT}, lower(keyword.term)) > 0
-      ))
+      ))"""
+NOTICE_FILTERS = f"""
+    where (%s::text is null or selected.category = %s)
+      and {KEYWORD_FILTER}
 """
 
 SORT_SQL = {

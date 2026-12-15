@@ -4,6 +4,7 @@ import logging
 from typing import TYPE_CHECKING, TypedDict
 from uuid import UUID, uuid4
 from time import monotonic
+from app.core.model_usage import usage_scope, current_usage
 
 from langgraph.graph import END, START, StateGraph
 
@@ -56,6 +57,7 @@ class WorkflowState(TypedDict, total=False):
     research_counts: dict[Source, int]
     review_unresolved: bool
     deadline: float
+    reuse_queries: dict[Source, str | None]
 
 
 def now() -> datetime:
@@ -166,8 +168,11 @@ class LangGraphConsultationRunner:
 
     def __call__(
         self, request_id: UUID, request: ConsultationRequest, *, on_step: StepSink | None = None,
+        reuse_queries: dict[Source, str | None] | None = None,
     ) -> ConsultationExecution:
-        result = self._graph.invoke({"request_id": request_id, "request": request, "step_sink": on_step, "deadline": monotonic() + 60})
+        with usage_scope():
+            result = self._graph.invoke({"request_id": request_id, "request": request, "step_sink": on_step,
+                                        "deadline": monotonic() + 60, "reuse_queries": reuse_queries or {}})
         return ConsultationExecution(result["response"], tuple(result["steps"]), result["latest_source_runs"])
 
     def stream_steps(self, request_id: UUID, request: ConsultationRequest) -> Iterator[TraceStep]:
@@ -179,14 +184,15 @@ class LangGraphConsultationRunner:
         self, request_id: UUID, request: ConsultationRequest,
     ) -> Iterator[TraceStep | ConsultationResponse]:
         inputs = {"request_id": request_id, "request": request, "deadline": monotonic() + 60}
-        for update in self._graph.stream(inputs, stream_mode="updates"):
-            for state in update.values():
-                if not state:
-                    continue
-                if state.get("steps"):
-                    yield state["steps"][-1]
-                if state.get("response"):
-                    yield state["response"]
+        with usage_scope():
+            for update in self._graph.stream(inputs, stream_mode="updates"):
+                for state in update.values():
+                    if not state:
+                        continue
+                    if state.get("steps"):
+                        yield state["steps"][-1]
+                    if state.get("response"):
+                        yield state["response"]
 
     def _plan(self, state: WorkflowState) -> WorkflowState:
         started = now()
@@ -197,7 +203,11 @@ class LangGraphConsultationRunner:
         topic = request.search_topic if "search_topic" in request.model_fields_set else search_topic(request.question)
         assignments = {source: SearchAssignment(source=source, query=topic, purpose="확인된 사용자 목적에 맞는 공고 조회") for source in agents}
         planning_mode = "rules"
-        if self._supervisor:
+        reused = state.get("reuse_queries", {})
+        if reused and set(reused) == set(agents):
+            assignments = {source: SearchAssignment(source=source, query=reused[source], purpose="이전 대화에서 확인한 동일 목적의 검색 계획 재사용") for source in agents}
+            planning_mode = "cache"
+        elif self._supervisor:
             try:
                 plan = SupervisorPlan.model_validate(self._supervisor(request, agents))
                 if len(plan.assignments) != len(agents) or {item.source for item in plan.assignments} != set(agents):
@@ -214,6 +224,7 @@ class LangGraphConsultationRunner:
             "sources": [], "candidates": [], "latest_source_runs": {}, "database_read_count": 0,
             "assignments": assignments, "results": {}, "queries": {}, "retry_sources": [],
             "feedback": {}, "research_counts": {}, "review_unresolved": False,
+            "reuse_queries": reused if planning_mode == "cache" else {},
         }
 
     @staticmethod
@@ -247,6 +258,7 @@ class LangGraphConsultationRunner:
         result = agent.run(
             assignment.query, conditions, preplanned="search_topic" in state["request"].model_fields_set,
             assignment=assignment, feedback=state["feedback"].get(source),
+            reuse_decision=bool(state.get("reuse_queries")) and not state["feedback"].get(source),
         )
         results = {**state["results"], source: result}
         ordered = [results[name] for name in ("gov24", "bizinfo") if name in results]
@@ -274,6 +286,7 @@ class LangGraphConsultationRunner:
                 retry_error_code="DATABASE_UNAVAILABLE" if result.attempt_count > 1 else None,
                 search_query=result.query, decision_reason=result.reasoning,
                 research_count=research_counts.get(source, 0), feedback=state["feedback"].get(source),
+                retrieval_mode=result.retrieval_mode,
             ),
         }
 
@@ -350,12 +363,16 @@ class LangGraphConsultationRunner:
             answer = "질문에서 구체적인 지원 분야를 확인하기 어려워 참고할 공고를 보여드려요.\n" + answer
         if state["review_unresolved"]:
             answer = "검색 검증을 충분히 완료하지 못했어요. 확인된 자료와 추가 확인이 필요한 부분을 안내해 드려요.\n" + answer
+        usage = current_usage.get()
+        metrics = usage.snapshot() if usage else []
         return {
-            "steps": step(state, "RESPONSE", started, "fallback" if fallback else "succeeded", fallback_used=fallback),
+            "steps": step(state, "RESPONSE", started, "fallback" if fallback else "succeeded", fallback_used=fallback,
+                          model_usage=metrics),
             "response": ConsultationResponse(
                 request_id=state["request_id"], status="partial" if partial else "completed",
                 answer=answer, answer_mode=mode,
                 candidates=candidates, sources=sources, missing_fields=state["missing_fields"],
                 search_queries=state["queries"],
+                model_usage=metrics,
             ),
         }

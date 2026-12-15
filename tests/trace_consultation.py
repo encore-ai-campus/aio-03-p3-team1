@@ -11,6 +11,8 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.core.database import Database, DatabaseUnavailable
 from app.features.benefits.repository import PostgresBenefitCatalog
+from app.features.benefits.embeddings import Embedder
+from app.features.benefits.hybrid import HybridSearch
 from app.features.benefits.schemas import KIND_BY_SOURCE, BenefitItem, BenefitPage, make_benefit_id
 from app.features.consultations.agents import MAX_LOOKUP_ATTEMPTS
 from app.features.consultations.decisions import AgentModels
@@ -87,6 +89,8 @@ def print_step(number: int, step: TraceStep) -> None:
     if "agent" in step.summary:
         details.append(f"에이전트 {step.summary['agent']} · 계획 {step.summary['planning_mode']}")
         details.append(f"조회 {step.summary['attempt_count']}회")
+    if "retrieval_mode" in step.summary:
+        details.append(f"검색 방식 {step.summary['retrieval_mode']}")
     if step.summary.get("retry_error_code"):
         details.append(f"재시도 원인 {step.summary['retry_error_code']}")
     if step.summary.get("recovered"):
@@ -153,6 +157,9 @@ def print_result(response: ConsultationResponse) -> None:
     print(response.answer)
     for candidate in response.candidates:
         print(f"  {candidate.benefit_id or candidate.external_id} | {candidate.verdict} | {candidate.source_url}")
+    for usage in response.model_usage:
+        print(f"  MODEL | {usage['role']} | {usage['model']} | calls={usage['calls']} "
+              f"input={usage['input_tokens']} output={usage['output_tokens']} cache_hits={usage['cache_hits']}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -189,7 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.database:
         if not settings or not settings.database_url:
             parser.error("--database 모드에 필요한 DATABASE_URL을 설정해 주세요.")
-        catalog = PostgresBenefitCatalog(Database(settings))
+        hybrid = HybridSearch(settings, Embedder(settings)) if settings.hybrid_search_enabled and settings.openai_api_key else None
+        catalog = PostgresBenefitCatalog(Database(settings), hybrid)
 
     planner, answer = None, None
     if args.model:

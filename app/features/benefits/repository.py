@@ -17,6 +17,7 @@ from app.features.benefits.queries import (
     SORT_SQL,
     consultation_search_terms,
     SOURCE_SNAPSHOTS,
+    KEYWORD_FILTER,
 )
 from app.features.benefits.schemas import (
     KIND_BY_SOURCE,
@@ -27,6 +28,7 @@ from app.features.benefits.schemas import (
     parse_benefit_id,
 )
 from app.features.consultations.schemas import ConfirmedConditions, Freshness, Source, SourceResult, Verdict
+from app.features.benefits.hybrid import HybridSearch, keyword_match, row_key
 
 
 # Recommendations list matching notices first.
@@ -85,8 +87,9 @@ def _benefit(
 
 
 class PostgresBenefitCatalog:
-    def __init__(self, database: Database):
+    def __init__(self, database: Database, hybrid: HybridSearch | None = None):
         self._database = database
+        self._hybrid = hybrid
 
     def search(
         self, *, source: Source | None = None, query: str | None = None, category: str | None = None,
@@ -99,6 +102,7 @@ class PostgresBenefitCatalog:
         counts: dict[Source, int] = {}
         items = []
         plan: Recommendation | None = None
+        hybrid_matches = None
         with self._database.connection() as connection:
             connection.execute(READ_ONLY)
             snapshots = {row["source"]: row for row in connection.execute(SOURCE_SNAPSHOTS, (sources,)).fetchall()}
@@ -180,14 +184,25 @@ class PostgresBenefitCatalog:
                 elif terms and len(terms) > 1:
                     order_by = f"selected.is_closed, (strpos({NOTICE_TEXT}, lower(%s)) > 0) desc, {order_by}"
                     sort_params = (query, *sort_params)
+                if self._hybrid and query and (restrict_region or (recommend and conditions)):
+                    vector_params = [*params[:3], None, None, *params[5:]]
+                    hybrid_matches = self._hybrid.lookup(
+                        connection, query, f"select selected.* {notices}", vector_params,
+                    )
+                    if hybrid_matches and hybrid_matches.semantic:
+                        notices = notices.replace(
+                            KEYWORD_FILTER,
+                            f"({KEYWORD_FILTER} or selected.source || ':' || selected.external_id = any(%s::text[]))",
+                        )
+                        params.insert(5, list(hybrid_matches.semantic))
                 select = f"select selected.* {notices} order by {order_by}"
                 counts = {
                     row["source"]: row["count"] for row in connection.execute(
                         f"select selected.source, count(*) {notices} group by selected.source", params,
                     ).fetchall()
                 }
-                if plan is None and restrict_region and source and conditions:
-                    plan = plan_recommendation(source, conditions, [])
+                if plan is None and (restrict_region or hybrid_matches is not None):
+                    plan = plan_recommendation(source, conditions or ConfirmedConditions(), []) if source else Recommendation(source="gov24")
                     # Region filtering was already applied above using actual notice regions.
                 if plan is None:
                     rows = connection.execute(select + " limit %s offset %s", (*params, *sort_params, page_size, offset)).fetchall()
@@ -203,6 +218,13 @@ class PostgresBenefitCatalog:
                     pairs = [(row, item) for row, item in pairs if item.verdict != "not_match"]
                     if sort == "match" or recommend:
                         pairs.sort(key=lambda pair: (-relevance_score(plan, pair[0], query), VERDICT_RANK[pair[1].verdict]))
+                        if hybrid_matches is not None:
+                            scores = hybrid_matches.scores([row for row, _ in pairs], query)
+                            pairs.sort(key=lambda pair: (-scores.get(row_key(pair[0]), 0), VERDICT_RANK[pair[1].verdict]))
+                    if hybrid_matches is not None:
+                        for row, item in pairs:
+                            if row_key(row) in hybrid_matches.semantic and not keyword_match(row, query):
+                                item.recommendation_reasons.insert(0, "질문의 의미와 공고 제목·요약이 비슷해 찾은 후보예요.")
                     judged = [item for _, item in pairs]
                     if verdict is not None:
                         judged = [item for item in judged if item.verdict == verdict]
@@ -219,6 +241,7 @@ class PostgresBenefitCatalog:
             latest_source_runs={src: snapshot["latest_run_id"] for src, snapshot in snapshots.items() if snapshot["latest_run_id"]},
             recommended_count=sum(item.verdict == "match" for item in judged) if plan is not None else 0,
             review_count=sum(item.verdict == "needs_review" for item in judged) if plan is not None else sum(counts.values()),
+            retrieval_mode="hybrid" if hybrid_matches is not None else "keyword",
         )
 
     def get(self, benefit_id: str, conditions: ConfirmedConditions | None = None) -> BenefitItem | None:

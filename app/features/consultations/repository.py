@@ -39,6 +39,14 @@ def step_row(request_id: UUID, step: TraceStep) -> tuple:
 
 def trace_summary(summary: dict) -> dict:
     result = {}
+    if isinstance(summary.get("model_usage"), list):
+        result["model_usage"] = [
+            {key: value for key, value in item.items()
+             if (key in ("role", "model") and isinstance(value, str))
+             or (key in ("calls", "input_tokens", "output_tokens", "cached_input_tokens", "cache_hits", "failures", "elapsed_ms")
+                 and type(value) is int and value >= 0)}
+            for item in summary["model_usage"][:12] if isinstance(item, dict)
+        ]
     for key in ("candidate_count", "match_count", "not_match_count", "needs_review_count", "attempt_count", "research_count"):
         value = summary.get(key)
         if type(value) is int and value >= 0:
@@ -52,10 +60,12 @@ def trace_summary(summary: dict) -> dict:
             result[key] = summary[key]
     if summary.get("agent") in ("gov24", "bizinfo"):
         result["agent"] = summary["agent"]
-    if summary.get("planning_mode") in ("model", "rules", "fallback"):
+    if summary.get("planning_mode") in ("model", "rules", "fallback", "cache"):
         result["planning_mode"] = summary["planning_mode"]
     if summary.get("review_action") in ("accept", "research", "clarify", "unavailable"):
         result["review_action"] = summary["review_action"]
+    if summary.get("retrieval_mode") in ("keyword", "hybrid"):
+        result["retrieval_mode"] = summary["retrieval_mode"]
     for key, limit in (("search_query", 60), ("decision_reason", 300), ("feedback", 300)):
         if isinstance(summary.get(key), str):
             result[key] = summary[key][:limit]
