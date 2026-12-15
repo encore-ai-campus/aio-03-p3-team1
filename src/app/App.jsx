@@ -185,6 +185,27 @@ export default function App() {
     }
   }, [detailId, ensureBenefit])
 
+  // 저장·일정에 담은 혜택은 목록(마감이 가까운 일부)에 없을 수 있어 하나씩 불러와 채운다.
+  // 목록을 다시 불러오면 추가한 혜택이 지워지므로 그때마다(loads) 다시 채운다.
+  const [fillingSaved, setFillingSaved] = useState(false)
+  const keptIds = [...new Set([...savedData.saved, ...savedData.scheduled])]
+    .filter((id) => id.includes('.'))
+    .join(',')
+  useEffect(() => {
+    if (!online || notices.loading) return
+    const missing = keptIds.split(',').filter((id) => id && !findBenefit(id))
+    if (!missing.length) return
+    let active = true
+    setFillingSaved(true)
+    Promise.allSettled(missing.map(ensureBenefit)).then(
+      () => active && setFillingSaved(false),
+    )
+    return () => {
+      active = false
+      setFillingSaved(false)
+    }
+  }, [online, keptIds, notices.loading, notices.loads, ensureBenefit])
+
   // 서버 저장 실패 시 화면을 되돌리고 알린다.
   function syncState(id, patch, undo) {
     if (!online || !id.includes('.')) return
@@ -676,6 +697,9 @@ export default function App() {
                 element={
                   <SavedPage
                     items={savedData.saved.map(findBenefit).filter(Boolean)}
+                    total={savedData.saved.length}
+                    loading={fillingSaved || notices.loading}
+                    online={online}
                     renderCard={renderCard}
                     onExplore={() => navigate('explore')}
                   />
@@ -686,6 +710,7 @@ export default function App() {
                 element={
                   <PlanPage
                     savedData={savedData}
+                    loading={fillingSaved || notices.loading}
                     profile={profile}
                     onDetail={setDetailId}
                     onPlan={planBenefit}

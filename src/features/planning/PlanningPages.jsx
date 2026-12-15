@@ -1,4 +1,5 @@
 import Icon from '../../shared/Icon.jsx'
+import { CardSkeletons } from '../../shared/Skeleton.jsx'
 import { StatusBadge } from '../benefits/BenefitCard.jsx'
 import {
   dateLabel,
@@ -21,7 +22,32 @@ function EmptyList({ title, text, onExplore }) {
   )
 }
 
-export function SavedPage({ items, renderCard, onExplore }) {
+// 담아 둔 혜택 중 아직 화면에 없는 것: 불러오는 중이거나, 끝났는데도 없으면 불러오지 못한 것
+function MissingItems({ count, loading }) {
+  if (count <= 0) return null
+  return loading ? (
+    <>
+      <span className="sr-only" role="status">
+        담아 둔 혜택을 불러오고 있어요.
+      </span>
+      <CardSkeletons count={Math.min(count, 8)} />
+    </>
+  ) : (
+    <p className="small-note" role="status">
+      담아 둔 혜택 {count}건의 정보를 불러오지 못했어요. 공고가 내려갔거나
+      일시적인 문제일 수 있어요.
+    </p>
+  )
+}
+
+export function SavedPage({
+  items,
+  total,
+  loading,
+  online,
+  renderCard,
+  onExplore,
+}) {
   return (
     <div className="view active" id="view-saved">
       <div className="container page-wrap">
@@ -38,8 +64,11 @@ export function SavedPage({ items, renderCard, onExplore }) {
           </button>
         </div>
         <div className="benefit-grid" id="savedCards">
-          {items.length ? (
-            items.map(renderCard)
+          {total ? (
+            <>
+              {items.map(renderCard)}
+              <MissingItems count={total - items.length} loading={loading} />
+            </>
           ) : (
             <EmptyList
               title="아직 저장한 혜택이 없어요."
@@ -49,7 +78,10 @@ export function SavedPage({ items, renderCard, onExplore }) {
           )}
         </div>
         <p className="small-note">
-          저장한 항목은 이 브라우저에만 보관됩니다. 실제 신청 상태가 아닙니다.
+          {online
+            ? '저장한 항목은 내 계정에 보관됩니다.'
+            : '저장한 항목은 이 브라우저에만 보관됩니다.'}{' '}
+          실제 신청 상태가 아닙니다.
         </p>
       </div>
     </div>
@@ -58,6 +90,7 @@ export function SavedPage({ items, renderCard, onExplore }) {
 
 export function PlanPage({
   savedData,
+  loading,
   profile,
   onDetail,
   onPlan,
@@ -102,7 +135,11 @@ export function PlanPage({
         </div>
         <div className="plan-layout">
           <div className="timeline-list" id="planList">
-            {items.length ? (
+            <MissingItems
+              count={savedData.scheduled.length - items.length}
+              loading={loading}
+            />
+            {savedData.scheduled.length ? (
               items.map((item) => {
                 // 상세 화면과 같이 '필수' 서류만 센다 ('해당되면' 서류 제외)
                 const requiredIndexes = item.docs

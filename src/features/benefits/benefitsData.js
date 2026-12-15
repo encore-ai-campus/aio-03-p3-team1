@@ -309,6 +309,15 @@ function judgeFromServer(item, profile) {
         status: serverStatus[check.status] ?? 'need',
       }
     }
+    // 장애인·산재근로자 등 내 조건만으로는 알 수 없는 대상
+    if (check.field === 'special_group') {
+      return {
+        label: '신청 대상',
+        condition: check.reason,
+        value: '확인 필요',
+        status: serverStatus[check.status] ?? 'need',
+      }
+    }
     const field = fieldMap[check.field]
     return {
       label: field ? fieldLabels[field] : '원문 세부 요건',
