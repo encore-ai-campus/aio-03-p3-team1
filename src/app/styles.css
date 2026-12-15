@@ -2274,6 +2274,12 @@ dialog {
   max-height: 88vh;
   font: 16px/1.75 var(--font);
 }
+/* 팝업이 열려 있는 동안 뒤 화면은 스크롤되지 않게 고정한다.
+   scrollbar-gutter: 스크롤바가 사라지면서 화면이 옆으로 밀리는 것을 막는다. */
+html:has(dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
 dialog::backdrop {
   background: #1b212c77;
   backdrop-filter: blur(3px);
