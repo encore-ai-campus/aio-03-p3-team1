@@ -17,4 +17,5 @@ RUN useradd --uid 1000 --create-home app
 USER app
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 교체할 때 처리 중인 상담이 끝날 시간을 준다. compose.yaml의 stop_grace_period보다 짧아야 한다.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "50"]

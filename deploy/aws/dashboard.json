@@ -1,0 +1,13 @@
+{
+  "start": "-PT3H",
+  "periodOverride": "inherit",
+  "widgets": [
+    {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown": "## 줍줍 운영 현황\n바깥 점검에 값이 없으면 정상이라는 뜻이 아니라 점검이 멈춘 것입니다. 배포·복구는 `verified`, `recovered`일 때만 정상 확인이 끝난 것입니다."}},
+    {"type": "alarm", "x": 0, "y": 2, "width": 8, "height": 5, "properties": {"title": "현재 경보", "alarms": ["arn:aws:cloudwatch:ap-northeast-2:ACCOUNT_ID:alarm:jupjup-unhealthy"]}},
+    {"type": "metric", "x": 8, "y": 2, "width": 8, "height": 5, "properties": {"title": "바깥 점검 실패 수 (1분)", "metrics": [["Jupjup", "UnhealthyChecks"]], "region": "ap-northeast-2", "stat": "Sum", "period": 60, "yAxis": {"left": {"min": 0}}}},
+    {"type": "metric", "x": 16, "y": 2, "width": 8, "height": 5, "properties": {"title": "서버 CPU (%)", "metrics": [["AWS/EC2", "CPUUtilization", "InstanceId", "INSTANCE_ID"]], "region": "ap-northeast-2", "stat": "Average", "period": 300, "yAxis": {"left": {"min": 0, "max": 100}}}},
+    {"type": "log", "x": 0, "y": 7, "width": 24, "height": 8, "properties": {"title": "배포·복구 기록", "region": "ap-northeast-2", "view": "table", "query": "SOURCE '/jupjup/operations' | fields time, event, service, tag, run_id, message | sort @timestamp desc | limit 30"}},
+    {"type": "log", "x": 0, "y": 15, "width": 12, "height": 6, "properties": {"title": "바깥에서 본 상태와 버전", "region": "ap-northeast-2", "view": "table", "query": "SOURCE '/aws/lambda/jupjup-observer' | filter ispresent(overall_status) | fields @timestamp, overall_status, app_version, web, api, database | sort @timestamp desc | limit 20"}},
+    {"type": "log", "x": 12, "y": 15, "width": 12, "height": 6, "properties": {"title": "컨테이너 오류 기록", "region": "ap-northeast-2", "view": "table", "query": "SOURCE '/jupjup/containers' | filter @message like /ERROR|Traceback|failed/ | fields @timestamp, @logStream, @message | sort @timestamp desc | limit 20"}}
+  ]
+}

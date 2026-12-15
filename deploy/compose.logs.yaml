@@ -1,0 +1,16 @@
+# 서버에서만 함께 쓰는 설정: 컨테이너 로그를 CloudWatch /jupjup/containers로 보낸다.
+# 전송이 밀려도 서비스가 멈추지 않게 하며, 이때 일부 로그는 빠질 수 있다.
+x-logging: &logging
+  driver: awslogs
+  options:
+    awslogs-region: ap-northeast-2
+    awslogs-group: /jupjup/containers
+    tag: "{{.Name}}/{{.ID}}"
+    mode: non-blocking
+    max-buffer-size: 1m
+
+services:
+  api-1: {logging: *logging}
+  api-2: {logging: *logging}
+  web: {logging: *logging}
+  caddy: {logging: *logging}

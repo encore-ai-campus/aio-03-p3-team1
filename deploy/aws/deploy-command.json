@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Deploy one jupjup image version with the fixed release program",
+  "parameters": {
+    "Service": {"type": "String", "allowedValues": ["api", "web"]},
+    "Tag": {"type": "String", "allowedPattern": "^sha-[0-9a-f]{12}$"},
+    "Run": {"type": "String", "default": "0", "allowedPattern": "^[0-9]{1,20}$"}
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "deploy",
+      "inputs": {
+        "timeoutSeconds": "1300",
+        "runCommand": ["/usr/bin/python3 -u /opt/jupjup/release.py {{ Service }} {{ Tag }} {{ Run }} 2>&1"]
+      }
+    }
+  ]
+}

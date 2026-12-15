@@ -1,47 +1,49 @@
-# 프런트(web)와 백엔드(api)를 서버 한 대에서 함께 실행한다.
-# 요청 순서: 브라우저 → caddy(HTTPS) → web(화면) → api
+# 서버 한 대에서 화면(web) 1개와 백엔드(api) 2개를 실행한다.
+# 요청 순서: 브라우저 → caddy(HTTPS·요청 분산) → web(화면) 또는 api-1·api-2(백엔드)
 # 필요한 값: IMAGE_REGISTRY(이미지 주소), API_TAG·WEB_TAG(배포 버전), SITE_DOMAIN(사이트 주소).
-# 서버에서는 server-deploy.sh가 같은 폴더의 .env.deploy에 적는다.
+# 서버에서는 release.py가 같은 폴더의 .env.deploy에 적는다.
 # 백엔드 비밀값은 같은 폴더의 .env에 두고 읽기 전용으로 연결한다.
+# 127.0.0.1 포트는 외부에 열리지 않으며, 서버 안의 배포·복구 프로그램만 쓴다.
 name: jupjup
 
+x-api: &api
+  image: ${IMAGE_REGISTRY:?IMAGE_REGISTRY 값이 필요합니다}/jupjup-api:${API_TAG:?API_TAG 값이 필요합니다}
+  platform: linux/amd64
+  restart: unless-stopped
+  # 교체할 때 처리 중인 상담이 끝나기를 기다린다.
+  stop_grace_period: 60s
+  environment:
+    APP_VERSION: ${API_TAG}
+  volumes:
+    - type: bind
+      source: ./.env
+      target: /app/.env
+      read_only: true
+      bind:
+        create_host_path: false
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/version', timeout=4)"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 60s
+    start_interval: 2s
+
 services:
-  api:
-    image: ${IMAGE_REGISTRY:?IMAGE_REGISTRY 값이 필요합니다}/jupjup-api:${API_TAG:?API_TAG 값이 필요합니다}
-    platform: linux/amd64
-    restart: unless-stopped
-    volumes:
-      - type: bind
-        source: ${API_ENV_FILE:-./.env}
-        target: /app/.env
-        read_only: true
-        bind:
-          create_host_path: false
-    # 외부에는 열지 않는다. web은 내부 이름 api로 접근하고, 이 포트는 서버 안의 watchdog.py만 쓴다.
-    ports:
-      - "${API_BIND:-127.0.0.1:18000}:8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health/ready', timeout=8)"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-      start_interval: 3s
-    logging: &logging
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: "3"
+  api-1:
+    <<: *api
+    ports: ["127.0.0.1:18001:8000"]
+  api-2:
+    <<: *api
+    ports: ["127.0.0.1:18002:8000"]
 
   web:
     image: ${IMAGE_REGISTRY}/jupjup-web:${WEB_TAG:?WEB_TAG 값이 필요합니다}
     platform: linux/amd64
     restart: unless-stopped
-    depends_on:
-      api:
-        condition: service_healthy
-    ports:
-      - "${WEB_BIND:-127.0.0.1:18080}:8080"
+    environment:
+      WEB_VERSION: ${WEB_TAG}
+    ports: ["127.0.0.1:18080:8080"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 30s
@@ -49,15 +51,11 @@ services:
       retries: 3
       start_period: 20s
       start_interval: 2s
-    logging: *logging
 
-  # HTTPS 인증서를 자동으로 발급·갱신하고, http 접속을 https로 보낸다.
+  # HTTPS 인증서를 자동으로 발급·갱신하고, 정상인 백엔드에만 요청을 번갈아 보낸다.
   caddy:
     image: caddy:2.11-alpine
     restart: unless-stopped
-    depends_on:
-      web:
-        condition: service_healthy
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?SITE_DOMAIN 값이 필요합니다}
     ports:
@@ -67,7 +65,6 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # 인증서를 보관한다. 지우면 다시 발급받아야 하고 발급 횟수 제한에 걸릴 수 있다.
       - caddy_data:/data
-    logging: *logging
 
 volumes:
   caddy_data:
