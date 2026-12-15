@@ -13,6 +13,10 @@ npm run dev
 
 `npm run build`로 배포용 파일을 만들고 `npm run preview`로 확인합니다.
 
+## 배포
+
+`Dockerfile`로 빌드한 화면을 Nginx가 보여 줍니다(`nginx.conf`). `/api` 요청은 그 앞의 caddy가 같은 주소에서 백엔드로 보냅니다. 그래서 이미지를 만들 때 백엔드 주소나 키를 넣지 않습니다. 팀 저장소 `main`에 병합되면 `.github/workflows/deploy.yml`이 자동으로 배포합니다. 전체 배포 순서는 백엔드 저장소 README의 "배포 (AWS EC2)"를 참고하세요.
+
 ## 폴더 구조
 
 - `src/app` — 화면 전환, 공통 상태, 기존 디자인 스타일
