@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import Icon from '../../shared/Icon.jsx'
 import BenefitCard from './BenefitCard.jsx'
 import { PAGE_SIZE, useBenefitPage } from './useBenefitPage.js'
-import { serverCategories } from '../../shared/backend.js'
+import { fromConditions, serverCategories } from '../../shared/backend.js'
 import {
   benefits,
   filterBenefits,
@@ -78,13 +79,13 @@ function pageNumbers(page, pages) {
 }
 
 export default function ExplorePage({
-  kind,
+  kind: currentKind,
   setKind,
-  filters,
+  filters: currentFilters,
   setFilters,
   mode,
   onMode,
-  profile,
+  profile: currentProfile,
   savedData,
   onSave,
   onPlan,
@@ -96,8 +97,15 @@ export default function ExplorePage({
   live = false,
   refreshKey,
 }) {
+  const [params, setParams] = useSearchParams()
+  const consultationId = params.get('consultation')
+  const kind = consultationId ? (params.get('kind') === 'business' ? 'business' : 'personal') : currentKind
+  const filters = consultationId
+    ? { ...currentFilters, query: params.get('q') ?? '', sort: params.get('sort') ?? 'match', category: params.get('category') ?? '전체', status: params.get('status') ?? 'all' }
+    : currentFilters
+  const useServer = live || Boolean(consultationId)
   // live: 백엔드 실제 공고 → 서버에서 20건씩, 아니면 예시 공고를 화면에서 20건씩
-  const categories = live
+  const categories = useServer
     ? ['전체', ...serverCategories[kind]]
     : [
         '전체',
@@ -112,13 +120,14 @@ export default function ExplorePage({
     : '전체'
   const [page, setPage] = useState(1)
   const listTop = useRef(null)
-  const filterKey = [kind, filters.query, category, filters.status, filters.sort].join('|')
+  const filterKey = [kind, filters.query, category, filters.status, filters.sort, consultationId].join('|')
   // 조건이 바뀌면 1쪽부터
   useEffect(() => {
     setPage(1)
   }, [filterKey])
   const server = useBenefitPage({
-    enabled: live,
+    enabled: useServer,
+    consultationId,
     kind,
     query: filters.query,
     category,
@@ -127,7 +136,10 @@ export default function ExplorePage({
     page,
     refreshKey,
   })
-  const localList = live
+  const profile = consultationId
+    ? { ...Object.fromEntries(Object.keys(currentProfile).map((key) => [key, 'unknown'])), ...fromConditions(server.conditions) }
+    : currentProfile
+  const localList = useServer
     ? []
     : filterBenefits({
         kind,
@@ -135,8 +147,8 @@ export default function ExplorePage({
         filters: { ...filters, category },
         profile,
       })
-  const total = live ? server.total : localList.length
-  const list = live
+  const total = useServer ? server.total : localList.length
+  const list = useServer
     ? server.items
     : localList.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -145,8 +157,8 @@ export default function ExplorePage({
     setPage(Math.min(Math.max(1, next), pages))
     listTop.current?.scrollIntoView({ block: 'start' })
   }
-  const businessError = kind === 'business' && mode === 'error'
-  const banner = modeMessages[mode]
+  const businessError = !useServer && kind === 'business' && mode === 'error'
+  const banner = !useServer && modeMessages[mode]
   const empty =
     emptyMessages[
       businessError ? 'error' : mode === 'empty' ? 'empty' : 'filtered'
@@ -163,15 +175,23 @@ export default function ExplorePage({
   if (filters.query) chips.push('검색: ' + filters.query)
 
   function updateFilter(name, value) {
-    setFilters((previous) => ({ ...previous, [name]: value }))
+    if (consultationId) {
+      setParams((current) => { current.set(name === 'query' ? 'q' : 'sort', value); return current }, { replace: true })
+    } else setFilters((previous) => ({ ...previous, [name]: value }))
   }
 
   function changeKind(next) {
+    if (consultationId) {
+      setParams((current) => { current.set('kind', next); return current })
+      setFilters((previous) => ({ ...initialFilters, sort: previous.sort }))
+      return
+    }
     setKind(next)
     setFilters((previous) => ({ ...initialFilters, sort: previous.sort }))
   }
 
   function clearFilters() {
+    if (consultationId) setParams((current) => { current.set('q', ''); current.set('sort', 'match'); current.delete('category'); current.delete('status'); return current }, { replace: true })
     setFilters({ ...initialFilters })
   }
 
@@ -192,7 +212,7 @@ export default function ExplorePage({
           <div>
             <h1 className="page-title">혜택 탐색</h1>
             <p className="page-subtitle">
-              조건을 고르면 바로 걸러져요. 판정은 내 조건 기준이에요.
+              {consultationId ? '상담에서 확인한 조건으로 검색한 공고예요.' : '조건을 고르면 바로 걸러져요. 판정은 내 조건 기준이에요.'}
             </p>
           </div>
           <button
@@ -217,18 +237,18 @@ export default function ExplorePage({
             </span>
             <p id="profileSummary">{summary}</p>
           </div>
-          <button
+          {!consultationId && <button
             type="button"
             className="text-link"
             data-open-profile=""
             onClick={onProfile}
           >
             조건 수정하기
-          </button>
+          </button>}
         </div>
         <div className="toolbar-head">
           <div className="kind-tabs" role="group" aria-label="혜택 대상">
-            {Object.entries(benefitKinds).map(([key, label]) => (
+            {Object.entries(benefitKinds).filter(([key]) => !consultationId || server.scope === 'both' || key === kind).map(([key, label]) => (
               <button
                 type="button"
                 key={key}
@@ -340,7 +360,7 @@ export default function ExplorePage({
           )}
         </div>
         <div ref={listTop} className="list-anchor" />
-        {live && server.error && (
+        {useServer && server.error && (
           <div className="mode-banner error">
             <Icon name="info" />
             <div>
@@ -350,11 +370,11 @@ export default function ExplorePage({
           </div>
         )}
         <div
-          className={'benefit-grid' + (live && server.loading ? ' is-loading' : '')}
+          className={'benefit-grid' + (useServer && server.loading ? ' is-loading' : '')}
           id="exploreCards"
-          aria-busy={live && server.loading}
+          aria-busy={useServer && server.loading}
         >
-          {live && server.loading && !list.length ? (
+          {useServer && server.loading && !list.length ? (
             <div className="empty">
               <Icon name="refresh" />
               <h3>공고를 불러오고 있어요…</h3>

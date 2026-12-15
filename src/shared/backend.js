@@ -239,18 +239,21 @@ export const getTrace = (requestId) =>
 // 혜택 탐색 한 페이지 (검색·분야·판정·정렬은 백엔드가 처리)
 const sortMap = { due: 'deadline', match: 'match', name: 'name' }
 const verdictParam = { pass: 'match', need: 'needs_review', fail: 'not_match' }
-export async function fetchBenefitPage({ kind, query, category, status, sort, page, pageSize }) {
+export async function fetchBenefitPage({ kind, query, category, status, sort, page, pageSize, consultationId }) {
   const params = new URLSearchParams({
     kind,
     sort: sortMap[sort] ?? 'deadline',
     page: String(page),
     page_size: String(pageSize),
   })
-  if (query) params.set('q', query)
+  if (query || consultationId) params.set('q', query ?? '')
   if (category && category !== '전체') params.set('category', category)
   if (status && status !== 'all') params.set('verdict', verdictParam[status])
-  const result = await call('/api/v1/benefits?' + params)
-  return { items: result.items.map(toBenefit), total: result.total }
+  const endpoint = consultationId
+    ? '/api/v1/consultations/turns/' + encodeURIComponent(consultationId) + '/benefits'
+    : '/api/v1/benefits'
+  const result = await call(endpoint + '?' + params)
+  return { items: result.items.map(toBenefit), total: result.total, conditions: result.conditions, scope: result.scope }
 }
 
 // 백엔드 분야 값(정부24 서비스분야 · 기업마당 지원분야) — 탐색 화면 분야 선택에 쓴다.

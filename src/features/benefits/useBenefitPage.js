@@ -5,7 +5,7 @@ import { addBenefit } from './benefitsData.js'
 // 혜택 탐색 서버 페이지 조회 (20건씩). 백엔드가 검색·필터·정렬·판정을 처리한다.
 export const PAGE_SIZE = 20
 
-export function useBenefitPage({ enabled, kind, query, category, status, sort, page, refreshKey }) {
+export function useBenefitPage({ enabled, kind, query, category, status, sort, page, refreshKey, consultationId }) {
   const [state, setState] = useState({ items: [], total: 0, loading: enabled, error: '' })
   // 검색어는 입력이 멈춘 뒤 0.3초 후에 보낸다.
   const [debounced, setDebounced] = useState(query)
@@ -18,11 +18,11 @@ export function useBenefitPage({ enabled, kind, query, category, status, sort, p
     if (!enabled) return
     let active = true
     setState((current) => ({ ...current, loading: true, error: '' }))
-    fetchBenefitPage({ kind, query: debounced, category, status, sort, page, pageSize: PAGE_SIZE })
-      .then(({ items, total }) => {
+    fetchBenefitPage({ kind, query: debounced, category, status, sort, page, pageSize: PAGE_SIZE, consultationId })
+      .then(({ items, total, conditions, scope }) => {
         if (!active) return
         items.forEach(addBenefit)
-        setState({ items, total, loading: false, error: '' })
+        setState({ items, total, conditions, scope, loading: false, error: '' })
       })
       .catch((error) => {
         if (!active) return
@@ -31,7 +31,7 @@ export function useBenefitPage({ enabled, kind, query, category, status, sort, p
     return () => {
       active = false
     }
-  }, [enabled, kind, debounced, category, status, sort, page, refreshKey])
+  }, [enabled, kind, debounced, category, status, sort, page, refreshKey, consultationId])
 
   return state
 }

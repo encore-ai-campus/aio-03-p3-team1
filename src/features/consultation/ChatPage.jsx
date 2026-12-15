@@ -99,11 +99,11 @@ const verdictLabels = {
   fail: '조건 미충족',
 }
 
-function TurnCards({ candidates, renderCard, onDetail, navigate }) {
+function TurnCards({ candidates, search, renderCard, onDetail, navigate }) {
   if (!candidates.length) return null
   return (
     <section className="chat-result" aria-label="추천 혜택">
-      <h3>추천 혜택 {candidates.length}건</h3>
+      <h3>검색 결과 {search?.total ?? candidates.length}건 중 {candidates.length}건</h3>
       <div className="chat-cards">
         {candidates.map(({ id, title, verdict, sourceUrl, checks }) => {
           const item = id && findBenefit(id)
@@ -120,8 +120,12 @@ function TurnCards({ candidates, renderCard, onDetail, navigate }) {
           )
         })}
       </div>
-      <button type="button" className="btn soft small" onClick={() => navigate('explore')}>
-        혜택 더 살펴보기
+      <button type="button" className="btn soft small" onClick={() => {
+        if (!search) return navigate('explore')
+        const params = new URLSearchParams({ consultation: search.turnId, kind: search.scope === 'business' ? 'business' : 'personal', q: search.topic ?? '', sort: 'match' })
+        navigate('/app/explore?' + params)
+      }}>
+        검색 결과 {search?.total ?? candidates.length}건 모두 보기
       </button>
     </section>
   )
@@ -238,7 +242,7 @@ export default function ChatPage({
                 </div>
               )}
               <div className="message-list" id="messages" aria-live="polite">
-                {chat.messages.map(({ role, text, candidates, trace, choices }, index) => (
+                {chat.messages.map(({ role, text, candidates, trace, choices, search }, index) => (
                   <Fragment key={index}>
                     <div className={`message ${role}`}>
                       {role === 'assistant' && (
@@ -270,7 +274,7 @@ export default function ChatPage({
                         ))}
                       </div>
                     )}
-                    {candidates && <TurnCards candidates={candidates} renderCard={renderCard} onDetail={onDetail} navigate={navigate} />}
+                    {candidates && <TurnCards search={search} candidates={candidates} renderCard={renderCard} onDetail={onDetail} navigate={navigate} />}
                     {trace && <AgentSteps trace={trace} />}
                   </Fragment>
                 ))}
