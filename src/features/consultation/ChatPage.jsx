@@ -238,7 +238,7 @@ export default function ChatPage({
                 </div>
               )}
               <div className="message-list" id="messages" aria-live="polite">
-                {chat.messages.map(({ role, text, candidates, trace }, index) => (
+                {chat.messages.map(({ role, text, candidates, trace, choices }, index) => (
                   <Fragment key={index}>
                     <div className={`message ${role}`}>
                       {role === 'assistant' && (
@@ -256,6 +256,20 @@ export default function ChatPage({
                         )}
                       </div>
                     </div>
+                    {choices && index === chat.messages.length - 1 && chat.phase !== 'sending' && (
+                      <div className="chat-choices" role="group" aria-label="빠른 답변">
+                        {choices.map((choice) => (
+                          <button
+                            key={choice.label}
+                            type="button"
+                            className="chat-choice"
+                            onClick={() => chat.choose(choice.message)}
+                          >
+                            {choice.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {candidates && <TurnCards candidates={candidates} renderCard={renderCard} onDetail={onDetail} navigate={navigate} />}
                     {trace && <AgentSteps trace={trace} />}
                   </Fragment>
