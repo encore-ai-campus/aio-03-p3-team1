@@ -234,7 +234,7 @@ class LangGraphConsultationRunner:
     def _respond(self, state: WorkflowState) -> WorkflowState:
         started = now()
         sources = state["sources"]
-        candidates = state["candidates"]
+        candidates = state["candidates"][:6]
         answer = None
         attempted = bool(self._answer_generator and candidates)
         if attempted:

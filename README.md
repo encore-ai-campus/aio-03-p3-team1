@@ -70,6 +70,8 @@ tests/                        # API 계약과 접근 권한 시험
 
 ### 상담 에이전트 협업
 
+채팅 검색 응답은 `total_count`에 전체 검색 건수를 담고, `result.candidates`에는 최대 6건을 담습니다. `result_scope`, `search_topic`, `turn_id`로 탐색 화면을 열 수 있습니다. 로그인 후 `GET /api/v1/consultations/turns/{turn_id}/benefits?kind=personal&page=1&page_size=20`을 호출하면 해당 사용자의 상담에 저장된 조건과 검색 주제로 전체 공고를 조회합니다. `kind`는 상담 범위 안에서 선택하며 `q`, `category`, `sort`, `verdict`로 탐색 조건을 조정할 수 있습니다. 목록은 조회 시점의 자료를 사용하므로 데이터가 갱신되면 건수가 바뀔 수 있습니다.
+
 채팅에서는 매 메시지마다 `/turns`를 호출합니다. 첫 메시지에 저장된 프로필을 적용하려면 `confirmed_conditions`를 함께 보냅니다. 화면에는 응답의 `message`를 추가하고, `kind=results`일 때만 `result.candidates` 순서대로 카드를 붙입니다. `clarification`은 보충 질문, `follow_up`은 앞서 보여준 공고에 대한 답변입니다. 각 응답의 `turn_id`를 다음 메시지에 전달하고, 새 상담은 이전 ID를 생략합니다. 검색 실행 기록은 `result.request_id`로 조회합니다.
 
 대화 그래프는 지역 맞춤 검색에 필요한 지역이 없으면 지역만 묻습니다. 일반 검색은 바로 실행하며 소득·주거 상태는 선택 사항입니다. “첫 번째 공고 마감일은?”, “그중 소득을 보는 건?” 같은 질문에는 마지막 검색 시점의 후보와 원문 링크를 사용합니다. 후보가 여러 개인데 대상을 특정할 수 없으면 번호나 제목을 묻습니다. 서버는 사용자별로 검색 조건과 표시한 후보 순서를 `consultation_chat_turns`에 저장합니다.

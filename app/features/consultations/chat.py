@@ -335,8 +335,14 @@ class ConsultationChat:
             question=state["payload"].message, confirmed_conditions=context.conditions,
             search_topic=context.topic, scope=context.scope,
         ))
+        result.candidates = result.candidates[:6]
+        total = sum(source.candidate_count for source in result.sources)
+        count_message = f"검색 조건에 맞는 공고 총 {total}건 중 {len(result.candidates)}건을 먼저 보여드려요."
+        if any(source.search_status == "unavailable" for source in result.sources):
+            count_message = "조회 가능한 출처 기준으로 " + count_message
         return {"context": context.model_copy(update={"candidates": result.candidates, "sources": result.sources}), "response": ChatTurnResponse(
-            turn_id=uuid4(), kind="results", message=result.answer, result=result,
+            turn_id=uuid4(), kind="results", message=count_message + "\n" + result.answer, result=result,
+            total_count=total, result_scope=context.scope, search_topic=context.topic,
         )}
 
     @staticmethod

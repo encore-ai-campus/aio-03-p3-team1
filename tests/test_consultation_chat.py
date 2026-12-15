@@ -4,6 +4,8 @@ from unittest import TestCase
 
 from app.core.config import Settings
 from app.main import create_app
+from app.features.benefits.schemas import BenefitItem, BenefitPage
+from tests.test_benefits import NOTICE, PUBLISHED_AT
 from tests.test_api import AUTH, OTHER, OWNER, MemoryRepository, TestApiClient
 from tests.test_consultation_workflow import Catalog
 
@@ -71,6 +73,39 @@ class ChatTestCase(TestCase):
 
 
 class ChatApiTests(ChatTestCase):
+    def test_all_results_reuses_turn_conditions_and_paginates(self):
+        self.catalog.total_matches = 24
+        turn = self.send("29살 관악구 구직자예요. 구직 지원 찾아줘")
+        self.assertEqual(turn["total_count"], 24)
+        self.assertEqual(len(turn["result"]["candidates"]), 6)
+        self.assertIn("24건 중 6건", turn["message"])
+        calls = []
+
+        def search(**kwargs):
+            calls.append(kwargs)
+            offset = (kwargs["page"] - 1) * kwargs["page_size"]
+            return BenefitPage(items=[
+                BenefitItem(**{**NOTICE, "external_id": str(index)}, benefit_id=f"gov24.{index}",
+                            kind="personal", collected_at=PUBLISHED_AT,
+                            freshness="latest_verified", verdict="needs_review", checks=[])
+                for index in range(offset, min(offset + kwargs["page_size"], 24))
+            ], sources=[], total=24, page=kwargs["page"], page_size=kwargs["page_size"])
+
+        self.client.app.state.benefits = SimpleNamespace(search=search)
+        url = f"/api/v1/consultations/turns/{turn['turn_id']}/benefits?kind=personal"
+        first = self.client.get(url, headers=AUTH)
+        second = self.client.get(url + "&page=2", headers=AUTH)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual([len(first.json()["items"]), len(second.json()["items"])], [20, 4])
+        self.assertEqual(calls[0]["conditions"].personal.residence, "관악구")
+        self.assertEqual(calls[0]["conditions"].personal.age_years, 29)
+        self.assertEqual(calls[0]["query"], turn["search_topic"])
+        self.assertTrue(calls[0]["restrict_region"])
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.assertEqual(self.client.get(url, headers={"Authorization": "Bearer other"}).status_code, 404)
+        wrong_scope = self.client.get(url.replace("personal", "business"), headers=AUTH)
+        self.assertEqual(wrong_scope.status_code, 422)
+
     def test_local_search_and_grounded_follow_ups(self):
         need_region = self.send("우리 동네 구직 지원 찾아줘", profile=WITHOUT_RESIDENCE)
         self.assertEqual(need_region["kind"], "clarification")
