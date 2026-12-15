@@ -138,15 +138,26 @@ function TurnCards({ candidates, search, renderCard, onDetail, navigate }) {
               </Fragment>
             )
           }
+          const reasons = [
+            ...(recommendationReasons ?? []),
+            ...(checks ?? [])
+              .filter((check) => check.status === 'needs_review')
+              .map((check) => check.reason),
+          ]
           return (
             <Fragment key={id ?? sourceUrl}>
             {(index === 0 || candidates[index - 1].verdict !== verdict) && <h4>{verdict === 'pass' ? '기본 조건이 맞는 추천' : '추가 확인이 필요한 후보'}</h4>}
             <div className="chat-result-item">
-              {id
-                ? <button type="button" onClick={() => onDetail(id)}>{title}</button>
-                : <a href={sourceUrl} target="_blank" rel="noreferrer">{title}</a>}
-              {recommendationReasons?.map((reason) => <p key={reason}>{reason}</p>)}
-              {checks?.filter((check) => check.status === 'needs_review').map((check) => <p key={check.field}>{check.reason}</p>)}
+              <div className="chat-result-main">
+                {id
+                  ? <button type="button" onClick={() => onDetail(id)}>{title}</button>
+                  : <a href={sourceUrl} target="_blank" rel="noreferrer">{title}</a>}
+                {reasons.length > 0 && (
+                  <ul className="chat-result-reasons">
+                    {reasons.map((reason, reasonIndex) => <li key={reasonIndex}>{reason}</li>)}
+                  </ul>
+                )}
+              </div>
               <span className={`status ${verdict === 'pass' ? '' : verdict}`}>{verdictLabels[verdict]}</span>
             </div>
             </Fragment>
