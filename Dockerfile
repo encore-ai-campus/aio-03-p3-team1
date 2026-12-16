@@ -6,7 +6,7 @@ RUN npm ci
 COPY . .
 # "/"는 화면과 같은 주소로 API를 부른다는 뜻이다. 비우면 데모 모드로 빌드된다.
 ENV VITE_API_BASE_URL=/
-RUN npm run build
+RUN npm test && npm run build
 
 FROM nginx:1.30.8-alpine
 # 컨테이너가 켜질 때 ${WEB_VERSION}만 실제 값으로 바뀐다.

@@ -67,7 +67,7 @@ export function fromConditions(conditions) {
       region: personal.residence,
       age: text(personal.age_years),
       income: incomeBands[personal.income_code] ?? personal.income_band,
-      incomeCode: personal.income_code,
+      incomeCode: personal.income_code ?? (personal.income_band ? null : undefined),
       job: personal.employment_status,
       household: personal.household_type,
       housing: personal.housing_status,
@@ -76,7 +76,7 @@ export function fromConditions(conditions) {
       years: text(business.operating_years),
       workers: text(business.employee_count),
       revenue: business.annual_revenue_band,
-    }).filter(([, value]) => value != null && value !== ''),
+    }).filter(([key, value]) => (key === 'incomeCode' && value === null) || (value != null && value !== '')),
   )
 }
 

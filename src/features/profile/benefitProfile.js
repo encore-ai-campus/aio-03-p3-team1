@@ -44,6 +44,9 @@ export const profileOptions = {
     ['JA0203', '76~100%'],
     ['JA0204', '101~200%'],
     ['JA0205', '200% 초과'],
+    ['low', '50% 이하 (상담에서 확인)'],
+    ['mid', '51~100% (세부 구간 미확인)'],
+    ['high', '100% 초과 (세부 구간 미확인)'],
     ['unknown', '잘 모르겠어요'],
   ],
   status: [
@@ -224,7 +227,7 @@ export function toJudgeProfile(profile) {
     age: profile.age,
     region: [profile.sido, profile.sigungu].join(' ').trim(),
     job,
-    income: incomeBands[profile.income] ?? 'unknown',
+    income: incomeBands[profile.income] ?? (['low', 'mid', 'high'].includes(profile.income) ? profile.income : 'unknown'),
     incomeCode: incomeBands[profile.income] ? profile.income : '',
     household,
     housing: profile.household.includes('JA0412') ? 'rent' : 'unknown',
@@ -286,10 +289,13 @@ export function fromJudgeProfile(previous, next, my) {
     else if (next.job === 'student' && !result.status.some((c) => studentCodes.includes(c)))
       result.status = withCode(result.status, 'JA0320')
   }
-  if (changed('incomeCode') && incomeBands[next.incomeCode] === next.income) {
+  // 넓은 소득 구간만 확인했으면 세부 코드를 만들어 내지 않는다.
+  if (Object.hasOwn(next, 'incomeCode') && next.incomeCode == null) {
+    result.income = ['low', 'mid', 'high'].includes(next.income) ? next.income : ''
+  } else if (known(next.incomeCode) && incomeBands[next.incomeCode] === next.income) {
     result.income = next.incomeCode
   } else if (changed('income') && incomeBands[result.income] !== next.income) {
-    result.income = { low: 'JA0201', mid: 'JA0203', high: 'JA0204' }[next.income] ?? result.income
+    result.income = ['low', 'mid', 'high'].includes(next.income) ? next.income : result.income
   }
   if (changed('household')) {
     result.household =
