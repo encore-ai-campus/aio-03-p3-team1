@@ -23,7 +23,7 @@ from app.core.region_catalog import region_catalog
 from app.features.consultations.locations import fallback_mentions
 from app.features.consultations.schemas import RegionMentions
 from app.features.consultations.dialogue import (
-    GOALS, BUSINESS_GOALS, ROLE_TOPICS, REQUIREMENT_QUESTIONS,
+    ANYTHING, GOALS, GREETING, BUSINESS_GOALS, ROLE_TOPICS, REQUIREMENT_QUESTIONS,
     chosen_topic, introduction_only, requirement_answer,
 )
 
@@ -118,6 +118,9 @@ class TurnContext(BaseModel):
     region_candidates: list[str] = Field(default_factory=list)
     search_queries: dict[str, str | None] = Field(default_factory=dict)
     reuse_search_plan: bool = False
+    # 이번 답에서 새로 알게 된 사실과, 도움 분야를 묻는 말의 첫머리. 다음 메시지에서 지운다.
+    noted: list[str] = Field(default_factory=list)
+    opening: Literal["greeting", "unclear"] | None = None
 
 
 class TurnState(TypedDict, total=False):
@@ -125,6 +128,33 @@ class TurnState(TypedDict, total=False):
     payload: ChatTurnRequest
     context: TurnContext
     response: ChatTurnResponse
+
+
+STATUS_LABELS = {"seeking": "구직 중", "working": "재직 중", "student": "학생"}
+
+
+def note_other_facts(context: TurnContext, message: str, skip: str | None = None) -> bool:
+    """묻지 않은 조건을 답해도 잃어버리지 않는다. 짧은 답만 읽고, 새로 안 것이 있으면 True."""
+    text = "".join(message.split())
+    found = False
+    for field in ("age_years", "employment_status"):
+        value = field_reply(field, message) if field != skip else None
+        # 단위 없는 숫자는 나이를 물었을 때만 나이로 읽는다.
+        if value is None or (field == "age_years" and not re.search(r"살|세", text)):
+            continue
+        set_condition(context, "personal", field, value)
+        context.noted.append(f"만 {value}세" if field == "age_years" else STATUS_LABELS[value])
+        found = True
+    for field in ("income_code", "household_type", "housing_status"):
+        value = requirement_answer(field, message) if field != skip else None
+        if value is not None:
+            set_condition(context, "personal", field, value)
+            context.noted.append(next(
+                choice.label for choice in REQUIREMENT_QUESTIONS[field][1]
+                if requirement_answer(field, choice.message) == value
+            ))
+            found = True
+    return found
 
 
 def region_question(context: TurnContext) -> str:
@@ -195,6 +225,7 @@ class ConsultationChat:
                 if saved is None:
                     raise ApiError(404, "TURN_NOT_FOUND", "이전 상담 메시지를 찾을 수 없습니다.")
                 context = TurnContext.model_validate(saved)
+                context.noted, context.opening = [], None
             if payload.confirmed_conditions:
                 fields = context.conditions.model_dump(exclude_none=True)
                 for group, values in payload.confirmed_conditions.model_dump(exclude_none=True).items():
@@ -249,8 +280,16 @@ class ConsultationChat:
     def _intake(self, state: TurnState) -> dict:
         message = state["payload"].message
         saved = state["context"].conditions
-        if UNSPECIFIED.fullmatch("".join(message.split())):
-            return {"context": TurnContext(conditions=saved, needs_topic=True)}
+        previous = state["context"]
+        compact = "".join(message.split())
+        if GREETING.fullmatch(compact) or UNSPECIFIED.fullmatch(compact):
+            opening = "greeting" if GREETING.match(compact) else "unclear"
+            return {"context": TurnContext(conditions=saved, needs_topic=True, opening=opening)}
+        if ANYTHING.fullmatch(compact) and (previous.needs_topic or previous.sources is not None):
+            return {"context": TurnContext(
+                conditions=saved, scope=previous.scope, topic=previous.topic,
+                broad_search=previous.topic is None, skip_questions=True,
+            )}
         if state["context"].needs_topic:
             message = re.sub(r"(?:이요|요)[.!?]*$", "", message)
         draft = self.extract(message, saved)
@@ -287,6 +326,9 @@ class ConsultationChat:
         if introduction_only(message) and not topic_reply:
             context.needs_topic = True
             context.topic = None
+            if context.conditions.model_dump(exclude_none=True) == saved.model_dump(exclude_none=True) \
+                    and not context.pending_region:
+                context.opening = "unclear"
             return {"context": context}
         if context.broad_search:
             context.topic = None
@@ -325,6 +367,12 @@ class ConsultationChat:
         else:
             set_region(context, None)
 
+    def _within_known_province(self, context: TurnContext, place: str, group: str, field: str) -> str:
+        """시·도만 알던 사람이 시·군·구를 이어 말하면 합친다. (경기 → 수원시 = 경기 수원시)"""
+        known = condition_value(context, group, field)
+        combined = f"{known} {place}"
+        return combined if known in MUNICIPALITY_NAMES and self.regions.candidates(combined) else place
+
     def _region_reply(self, state: TurnState) -> dict:
         context = state["context"].model_copy(deep=True)
         message = state["payload"].message
@@ -333,7 +381,7 @@ class ConsultationChat:
         if SKIP_REGION.search("".join(message.split())) or context.skip_questions:
             set_region(context, None)
             context.pending_region = None
-        else:
+        elif not note_other_facts(context, message):
             if message in context.region_candidates:
                 value = message
             else:
@@ -349,8 +397,7 @@ class ConsultationChat:
                 self._resolve_region(context, value, context.pending_region)
         return {"context": context}
 
-    @staticmethod
-    def _field_reply(state: TurnState) -> dict:
+    def _field_reply(self, state: TurnState) -> dict:
         context = state["context"].model_copy(deep=True)
         message = state["payload"].message
         field = context.pending_field
@@ -361,13 +408,21 @@ class ConsultationChat:
         value = field_reply(field, message)
         if value is not None:
             set_condition(context, "business" if field == "industry" else "personal", field, value)
+        elif place := region_reply(message):
+            group, name = ("business", "location") if context.scope == "business" else ("personal", "residence")
+            self._resolve_region(context, self._within_known_province(context, place, group, name), name)
+            if not context.pending_region:
+                context.noted.append(condition_value(context, group, name))
+                context.pending_field = field
+        elif note_other_facts(context, message, skip=field):
+            context.pending_field = field
         return {"context": context}
 
     @staticmethod
     def _ask(state: TurnState) -> dict:
         """Pick the next missing core condition to ask about, one question per turn."""
         context = state["context"].model_copy(deep=True)
-        if context.needs_topic:
+        if context.needs_topic or context.pending_field:
             return {"context": context}
         if context.pending_region:
             key = "business.location" if context.pending_region == "location" else "personal.residence"
@@ -398,7 +453,10 @@ class ConsultationChat:
         context = state["context"]
         choices: list[ChatChoice] = []
         if context.needs_topic:
-            message = "말씀해 주신 상황을 기억했어요. 어떤 도움이 가장 필요하세요?"
+            message = {
+                "greeting": "안녕하세요! 정부24와 기업마당 공고에서 받을 수 있는 지원을 찾아 드려요. 어떤 도움이 필요하세요?",
+                "unclear": "저는 정부 지원금과 혜택을 찾아 드리는 상담이에요. 어떤 도움이 필요하세요?",
+            }.get(context.opening, "말씀해 주신 상황을 기억했어요. 어떤 도움이 가장 필요하세요?")
             choices = BUSINESS_GOALS if context.scope == "business" else GOALS
         elif context.pending_requirement:
             message, options = REQUIREMENT_QUESTIONS[context.pending_requirement]
@@ -424,6 +482,8 @@ class ConsultationChat:
                 choices = [*REGION_CHOICES, SHOW_NOW]
             else:
                 choices = [SHOW_NOW]
+        if context.noted:
+            message = f"기억했어요: {', '.join(context.noted)}. {message}"
         return {"response": ChatTurnResponse(
             turn_id=uuid4(), kind="clarification", message=message, choices=choices,
         )}
@@ -470,8 +530,7 @@ class ConsultationChat:
             and condition_value(context, "personal", check.field) in (None, "", "unknown")
         ), None)
 
-    @staticmethod
-    def _requirement_reply(state: TurnState) -> dict:
+    def _requirement_reply(self, state: TurnState) -> dict:
         context = state["context"].model_copy(deep=True)
         message = state["payload"].message
         field = context.pending_requirement
@@ -480,6 +539,17 @@ class ConsultationChat:
         elif not re.search(r"모르|몰라", message):
             value = requirement_answer(field, message)
             if value is None:
+                # 다른 조건을 답했으면 기억하고, 묻던 것은 한 번 더 묻는다.
+                if not note_other_facts(context, message, skip=field) and (place := region_reply(message)):
+                    known = condition_value(context, "personal", "residence")
+                    self._resolve_region(
+                        context, self._within_known_province(context, place, "personal", "residence"), "residence",
+                    )
+                    if context.pending_region:  # 여러 곳에 있는 지명이면 알던 지역을 그대로 둔다.
+                        set_region(context, known)
+                        context.pending_region, context.region_query, context.region_candidates = None, None, []
+                    else:
+                        context.noted.append(condition_value(context, "personal", "residence"))
                 return {"context": context}
             set_condition(context, "personal", field, value)
         context.pending_requirement = None

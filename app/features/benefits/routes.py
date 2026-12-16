@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from app.core.database import DatabaseUnavailable
 from app.core.errors import ApiError, ErrorEnvelope
 from app.features.auth.supabase import bearer, unauthenticated
+from app.features.benefits.typo import alternative_queries
 from app.features.benefits.schemas import BenefitItem, BenefitKind, BenefitPage, BenefitSort, SOURCE_BY_KIND
 from app.features.consultations.schemas import ConfirmedConditions, Source, Verdict
 
@@ -59,10 +60,19 @@ def list_benefits(
             raise ApiError(422, "VALIDATION_ERROR", "혜택 구분과 데이터 출처를 확인해 주세요.")
         source = kind_source
     try:
-        return request.app.state.benefits.search(
-            source=source, query=q, category=category, sort=sort, page=page, page_size=page_size,
-            conditions=conditions, verdict=verdict, recommend=recommended,
-        )
+        def search(query: str | None) -> BenefitPage:
+            return request.app.state.benefits.search(
+                source=source, query=query, category=category, sort=sort, page=page, page_size=page_size,
+                conditions=conditions, verdict=verdict, recommend=recommended,
+            )
+
+        result = search(q)
+        if result.total == 0 and q and q.strip():
+            for choice in alternative_queries(q):
+                corrected = search(choice)
+                if corrected.total:
+                    return corrected.model_copy(update={"corrected_query": choice})
+        return result
     except DatabaseUnavailable:
         raise _unavailable() from None
 

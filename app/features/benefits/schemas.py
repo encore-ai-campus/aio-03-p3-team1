@@ -106,3 +106,5 @@ class BenefitPage(BaseModel):
     recommended_count: int = 0
     review_count: int = 0
     retrieval_mode: Literal["keyword", "hybrid"] = "keyword"
+    # 입력한 검색어로는 0건이라 대신 찾은 검색어
+    corrected_query: str | None = None

@@ -3,9 +3,17 @@
 from types import SimpleNamespace
 from unittest import TestCase
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 from app.features.benefits.matching import eligibility_gap_checks
 from app.features.benefits.recommend import Recommendation, merge_recommendation_checks
+from app.features.benefits.routes import router as benefits_router
+from app.features.benefits.schemas import BenefitPage
+from app.features.benefits.typo import alternative_queries
 from app.features.consultations.agents import document_names
+from app.features.consultations.chat import TurnContext, note_other_facts
+from app.features.consultations.dialogue import ANYTHING
 from app.features.consultations.follow_up import answer_reference, detail_requested
 from app.features.consultations.locations import fallback_mentions
 from app.features.consultations.schemas import Candidate, ConfirmedConditions, PersonalConditions
@@ -86,3 +94,52 @@ class DocumentAnswerTest(TestCase):
         paper = SimpleNamespace(title="신청서", kind="submit", optional=False)
         self.assertEqual(document_names([paper, SimpleNamespace(title="유의사항", kind="note", optional=False)]), ["신청서"])
         self.assertIsNone(document_names(None))
+
+
+class TypoTest(TestCase):
+    def test_spacing_and_single_letter_typos(self):
+        for query, fixed in (("월새", "월세"), ("장 학 금", "장학금"), ("키오스끄", "키오스크"), ("청년 월새", "청년 월세")):
+            self.assertIn(fixed, alternative_queries(query), query)
+
+    def test_unknown_or_correct_words_are_left_alone(self):
+        for query in ("월세", "ㄱㄴㄷ", "%", "진주시", "abc"):
+            self.assertEqual(alternative_queries(query), [], query)
+
+    def test_search_is_retried_only_when_nothing_is_found(self):
+        asked = []
+
+        def search(**options):
+            asked.append(options["query"])
+            return BenefitPage(items=[], sources=[], total=3 if options["query"] == "월세" else 0, page=1, page_size=20)
+
+        app = FastAPI()
+        app.state.benefits = SimpleNamespace(search=search)
+        app.include_router(benefits_router)
+        client = TestClient(app)
+        corrected = client.get("/api/v1/benefits", params={"q": "월새"}).json()
+        self.assertEqual((corrected["total"], corrected["corrected_query"]), (3, "월세"))
+        self.assertIsNone(client.get("/api/v1/benefits", params={"q": "월세"}).json()["corrected_query"])
+        self.assertEqual(asked, ["월새", "월세", "월세"])
+
+
+class OffTopicReplyTest(TestCase):
+    def test_short_facts_are_kept(self):
+        context = TurnContext()
+        self.assertTrue(note_other_facts(context, "27살이요", skip="income_code"))
+        self.assertEqual((context.conditions.personal.age_years, context.noted), (27, ["만 27세"]))
+        self.assertTrue(note_other_facts(context, "구직 중이에요"))
+        self.assertEqual(context.conditions.personal.employment_status, "seeking")
+        self.assertTrue(note_other_facts(context, "1인 가구예요"))
+        self.assertEqual(context.noted[-1], "1인 가구")
+
+    def test_bare_numbers_and_chatter_are_not_facts(self):
+        context = TurnContext()
+        for message in ("27", "글쎄요", "월세 지원 찾아줘"):
+            self.assertFalse(note_other_facts(context, message), message)
+        self.assertIsNone(context.conditions.personal)
+
+    def test_show_anything_phrases(self):
+        for text in ("그냥보여줘", "아무거나보여줘", "다보여주세요", "알아서추천해줘"):
+            self.assertIsNotNone(ANYTHING.fullmatch(text), text)
+        for text in ("월세보여줘", "그냥궁금해서요", "다른공고보여줘"):
+            self.assertIsNone(ANYTHING.fullmatch(text), text)
