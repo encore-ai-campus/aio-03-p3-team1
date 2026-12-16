@@ -301,6 +301,28 @@ class FollowUpQuestionTests(ChatTestCase):
         self.assertEqual(results["kind"], "results")
         self.assertIsNone(self.catalog.calls[0][2].personal.residence)
 
+    def test_anything_skips_region_and_core_questions(self):
+        for message in ("아무거나 보여줘", "모두 추천해줘", "일단 찾아주세요"):
+            for profile in ({}, {"personal": {"residence": "관악구"}}):
+                with self.subTest(message=message, profile=profile):
+                    prompt = self.send("구직 지원 찾아줘", profile=profile)
+                    self.assertEqual(prompt["kind"], "clarification")
+                    result = self.send(message, prompt)
+                    self.assertEqual(result["kind"], "results")
+                    self.assertEqual(self.catalog.calls[-1][1], "구직")
+
+    def test_anything_skips_notice_requirement_without_inventing_income(self):
+        from uuid import uuid4
+        from app.features.consultations.chat import TurnContext
+        for message in ("아무거나 보여줘", "모두 추천해줘", "일단 찾아주세요"):
+            with self.subTest(message=message):
+                turn_id = uuid4()
+                context = TurnContext(conditions=PROFILE, topic="장학", pending_requirement="income_code")
+                self.repo.save_turn(turn_id, OWNER, context.model_dump(mode="json"))
+                result = self.send(message, {"turn_id": str(turn_id)})
+                self.assertEqual(result["kind"], "results")
+                self.assertIsNone(self.catalog.calls[-1][2].personal.income_code)
+
     def test_unknown_answer_counts_as_asked(self):
         age = self.send("구직 지원 찾아줘", profile={"personal": {"residence": "관악구"}})
         status = self.send("잘 모르겠어", age)

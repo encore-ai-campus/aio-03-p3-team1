@@ -49,6 +49,7 @@ CORE_FIELDS: dict[ConsultationScope, tuple[tuple[str, str], ...]] = {
 }
 MAX_QUESTIONS = 2
 SKIP_ALL = re.compile(r"그냥|바로(?:보여|검색|찾아)|건너뛰|넘어가|상관없|됐어|괜찮아")
+
 NEW_REQUEST = re.compile(r"찾아|추천|검색|알려줘|있어\?|있나요|있을까")
 SHOW_NOW = ChatChoice(label="그냥 보여줘", message="그냥 보여줘")
 REGION_CHOICES = [
@@ -74,6 +75,11 @@ FIELD_ANSWERS = {
     "industry": (("food", r"음식점(?:업)?|식당|카페|요식업"), ("retail", r"소매업|판매업|상점"), ("other", r"기타(?:업종)?")),
 }
 PendingField = Literal["age_years", "employment_status", "industry"]
+
+
+def wants_results(message: str) -> bool:
+    compact = "".join(message.split())
+    return bool(SKIP_ALL.search(compact) or ANYTHING.fullmatch(compact))
 
 
 def field_reply(field: str, message: str):
@@ -257,15 +263,17 @@ class ConsultationChat:
         if context.needs_topic:
             return "intake"
         if context.pending_requirement:
-            return "intake" if NEW_REQUEST.search(text) and not SKIP_ALL.search(text) else "requirement_reply"
+            return "intake" if NEW_REQUEST.search(text) and not wants_results(text) else "requirement_reply"
         if context.pending_field:
             message = state["payload"].message
-            if NEW_REQUEST.search(text) and not SKIP_ALL.search(text):
+            if NEW_REQUEST.search(text) and not wants_results(text):
                 return "intake"
-            if SKIP_ALL.search(text) or field_reply(context.pending_field, message) is not None \
+            if wants_results(text) or field_reply(context.pending_field, message) is not None \
                     or not NEW_REQUEST.search(text):
                 return "field_reply"
         if context.pending_region:
+            if wants_results(text):
+                return "region_reply"
             if NEW_REQUEST.search(text) and not region_reply(state["payload"].message) and not SKIP_REGION.search(text):
                 return "intake"
             if region_reply(state["payload"].message) or not re.search(r"찾아|추천|검색", text) or SKIP_REGION.search(text):
@@ -376,7 +384,7 @@ class ConsultationChat:
     def _region_reply(self, state: TurnState) -> dict:
         context = state["context"].model_copy(deep=True)
         message = state["payload"].message
-        if SKIP_ALL.search("".join(message.split())):
+        if wants_results(message):
             context.skip_questions = True
         if SKIP_REGION.search("".join(message.split())) or context.skip_questions:
             set_region(context, None)
@@ -402,7 +410,7 @@ class ConsultationChat:
         message = state["payload"].message
         field = context.pending_field
         context.pending_field = None
-        if SKIP_ALL.search("".join(message.split())):
+        if wants_results(message):
             context.skip_questions = True
             return {"context": context}
         value = field_reply(field, message)
@@ -534,7 +542,7 @@ class ConsultationChat:
         context = state["context"].model_copy(deep=True)
         message = state["payload"].message
         field = context.pending_requirement
-        if SKIP_ALL.search(message):
+        if wants_results(message):
             context.skip_questions = True
         elif not re.search(r"모르|몰라", message):
             value = requirement_answer(field, message)
