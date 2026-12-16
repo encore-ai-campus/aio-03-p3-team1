@@ -1,0 +1,61 @@
+name: 일일 공고 수집과 임베딩 갱신
+
+on:
+  schedule:
+    # UTC 19:17 = 다음 날 한국시간 04:17. 정각의 예약 집중 시간을 피한다.
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-notice-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    # 포크와 다른 브랜치에서는 운영 DB에 접근하지 않는다.
+    if: github.repository == 'joel10195/aio-03-p3-1team-backend' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+      - run: uv sync --locked --python 3.11
+      - name: 수집 후 변경된 공고 임베딩 갱신
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GOV24_SERVICE_KEY: ${{ secrets.GOV24_SERVICE_KEY }}
+          BIZINFO_SERVICE_KEY: ${{ secrets.BIZINFO_SERVICE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          EMBEDDING_MODEL: ${{ vars.EMBEDDING_MODEL || 'text-embedding-3-small' }}
+        run: uv run --locked --python 3.11 python -m app.features.collection.scheduled --report-file "$RUNNER_TEMP/daily-refresh.json"
+
+  notify:
+    needs: refresh
+    if: always() && github.repository == 'joel10195/aio-03-p3-1team-backend' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::686255985190:role/jupjup-github-api
+          aws-region: ap-northeast-2
+      - name: 기존 SNS 채널에 결과 알림
+        env:
+          RESULT: ${{ needs.refresh.result }}
+          AWS_PAGER: ""
+        run: |
+          aws sns publish --topic-arn arn:aws:sns:ap-northeast-2:686255985190:jupjup-alerts \
+            --subject "[jupjup] daily refresh: $RESULT" \
+            --message "공고 수집 및 임베딩 갱신: $RESULT
+          실행 기록: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

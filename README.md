@@ -207,7 +207,7 @@ uv run --locked python -X utf8 -m app.features.benefits.index_embeddings --batch
 # 소량만 먼저 처리하려면 --limit 100 추가
 ```
 
-새 공고 수집 후 같은 명령을 실행하면 내용 해시가 달라진 공고만 변환합니다. 모델이 바뀌면 새 모델용 색인이 필요합니다. 동시 색인은 DB 잠금으로 중복 실행을 막고, 배치별로 저장하므로 중단 후 다시 실행할 수 있습니다. 색인 도중 원문이 바뀐 행은 저장을 건너뛰고 다음 실행에서 처리합니다. 수집 API가 색인을 자동 실행하지 않으므로 운영에서는 수집 완료 후 이 명령을 연결해야 합니다. 색인되지 않았거나 원문이 바뀐 공고는 키워드 검색에 계속 포함됩니다.
+새 공고 수집 후 같은 명령을 실행하면 내용 해시가 달라진 공고만 변환합니다. 모델이 바뀌면 새 모델용 색인이 필요합니다. 동시 색인은 DB 잠금으로 중복 실행을 막고, 배치별로 저장하므로 중단 후 다시 실행할 수 있습니다. 색인 도중 원문이 바뀐 행은 저장을 건너뛰고 다음 실행에서 처리합니다. 아래 일일 갱신 작업은 수집 후 색인을 자동 실행합니다. HTTP 수집 API 자체는 색인을 실행하지 않습니다. 색인되지 않았거나 원문이 바뀐 공고는 키워드 검색에 계속 포함됩니다.
 
 임베딩 입력은 공개 공고의 제목·요약·대상·분야이며 문서당 최대 UTF-8 6,000바이트입니다. 검색 시에는 담당 에이전트의 검색어를 변환합니다. 같은 검색어의 벡터는 서버 프로세스에서 5분간 재사용합니다. 테이블·색인이 없거나 임베딩 호출이 실패하면 키워드 검색으로 전환하고 `retrieval_mode=keyword`로 표시합니다.
 
@@ -262,6 +262,43 @@ uv run --locked python -X utf8 -m app.features.collection.sample_apis all --limi
 이 명령은 원본 응답의 첫 페이지만 출력합니다. 혜택 조회 API는 위의 PostgreSQL 테이블을 사용합니다.
 
 ## 공고 수집과 검색
+
+### 일일 자동 갱신 (GitHub Actions)
+
+`.github/workflows/daily-refresh.yml`이 한국시간 **매일 오전 4시 17분**(UTC 19:17)에 **정부24·기업마당 전체 페이지 수집 → Supabase upsert → 새 공고·내용이 바뀐 공고만 임베딩 갱신 → 미색인 잔여 건수 확인**을 실행합니다. 정각의 예약 집중 시간을 피했으며, GitHub 예약 실행은 상황에 따라 지연될 수 있습니다. EC2 자원을 사용하지 않고 GitHub의 Ubuntu 실행 서버에서 수행합니다.
+
+**main에 병합되어야 예약이 활성화**됩니다. 원본 저장소 `joel10195/aio-03-p3-1team-backend`의 `main`에서만 실행하며 포크·다른 브랜치에서는 운영 DB에 접근하지 않습니다. Actions → ‘일일 공고 수집과 임베딩 갱신’ → Run workflow에서 main을 선택해 수동 시험·재실행도 할 수 있습니다. PR에서는 이 작업을 실행하지 않습니다. 기존 배포 workflow는 별도로 유지합니다.
+
+필수 조건과 최초 설정:
+
+1. 기존 수집 관련 마이그레이션과 `20261215000002_notice_embeddings.sql`이 Supabase에 적용되어 있어야 합니다. 실행 전에 임베딩 테이블을 조회하며 누락 시 수집·OpenAI 호출을 시작하지 않습니다.
+2. 원본 백엔드 저장소 Settings → Secrets and variables → Actions → Repository secrets에 `DATABASE_URL`, `GOV24_SERVICE_KEY`, `BIZINFO_SERVICE_KEY`, `OPENAI_API_KEY`를 등록합니다. **로컬 `.env`에만 넣으면 GitHub Actions에 전달되지 않습니다.** `.env`는 커밋하지 않습니다. 외부 API 키는 각각 해당 API의 조회 권한이 필요합니다.
+3. 선택 사항으로 Repository variables에 `EMBEDDING_MODEL`을 등록합니다. 기본값은 `text-embedding-3-small`이며 기존 벡터를 생성한 모델과 일치해야 합니다.
+4. `DATABASE_URL`은 GitHub 실행 서버에서 접근 가능하고 PostgreSQL 세션 advisory lock을 지원해야 합니다. Supabase 세션 풀러(보통 포트 5432)를 사용하고 트랜잭션 풀러(보통 6543)는 사용하지 않습니다. 네트워크 제한을 설정한 경우 GitHub 실행 서버의 접근도 허용해야 합니다.
+
+수집 단계는 GitHub Secrets를 환경변수로 받아 Supabase·외부 API·OpenAI에 직접 연결합니다. Parameter Store나 EC2에 접근하지 않으며 수집을 위한 AWS 권한 설정도 필요 없습니다. Secret은 실제 수집 단계에만 주입하고 `.env` 파일이나 `$GITHUB_ENV`에 쓰지 않습니다. GitHub Secrets의 로그 마스킹을 사용하며 검증 예외는 메시지 원문 대신 종류만 기록합니다. 키·DB 접속값이나 사용자 정보는 보고서에 포함하지 않습니다.
+
+작업의 `concurrency`와 DB 잠금으로 중복 실행을 막고 기존 색인 잠금도 유지합니다. API를 통한 별도 수동 수집은 일일 잠금에 참여하지 않으므로 같은 시간에 실행하지 마세요. 실행은 최대 90분이며, 전체 성공만 종료 코드 0, 부분 성공·실패는 1, 이미 작업 실행 중이면 3입니다. 실패 시 자동 전체 재실행은 하지 않고 다음 예약 또는 수동 재실행으로 이어갑니다.
+
+출처당 최대 500페이지×100건을 확인합니다. 끝을 확인하기 전에 한도에 닿으면 `PAGE_LIMIT_REACHED`로 실패 처리하고 그 출처의 불완전한 결과는 저장하지 않습니다. 기존 HTTP 수집 API의 최대 5페이지 제한은 유지합니다. 외부 API에서 사라진 공고를 DB에서 자동 삭제하지 않습니다. 한 출처가 실패해도 성공한 출처는 저장·색인하며 전체 상태는 `partial`로 남깁니다. 두 출처가 모두 실패하면 색인을 생략하고 기존 공고를 유지합니다.
+
+임베딩은 기본 최대 20,000건·배치 16건이며 변경 없는 해시는 재호출하지 않습니다. 한도 초과·동시 원문 변경으로 미색인이 남으면 `remaining`과 `partial`을 기록합니다. 임베딩 실패 시 수집 성공 데이터와 완료된 색인 배치는 유지되므로 원인을 해결한 뒤 수동 재실행하면 됩니다.
+
+결과는 Actions 로그·Step summary에 출처별 오류·건수, 수집 run_id, 색인·미색인 건수와 모델 사용량으로 남습니다. 수집은 `collection_runs`·`collection_source_runs`·`collection_attempts`에도 기록하고 GitHub run ID·attempt로 연결합니다(`trigger=github_actions`). 같은 실행·attempt를 중복 기록하지 않습니다. 성공·실패·시간 초과 결과와 실행 링크는 별도 notify job에서 기존 SNS `jupjup-alerts`로 보냅니다. SNS 이메일 구독 확인과 관련 AWS 권한은 기존 배포 때와 동일하게 필요합니다.
+
+이전에 EC2 타이머를 수동 설치한 경우 다음 명령으로 중지해 예약을 하나만 유지합니다. 이번 구현의 EC2 타이머 파일은 제거했으므로 새로 설치할 것은 없습니다.
+
+```sh
+sudo systemctl disable --now jupjup-refresh.timer
+```
+
+개발 환경에서 `.env`를 이용해 동일 로직을 시험하는 명령은 다음과 같습니다. 실제 외부 API·DB와 유료 임베딩을 사용합니다.
+
+```sh
+uv run --locked python -X utf8 -m app.features.collection.refresh --max-pages 500 --index-limit 20000 --batch-size 16
+```
+
+### 수동 수집 API
 
 `supabase/migrations/20261214000004_api_collection_runs.sql`을 먼저 적용합니다. GitHub Actions가 아닌 API에서 시작한 수집도 `collection_runs`에 기록할 수 있게 합니다.
 

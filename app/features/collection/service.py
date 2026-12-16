@@ -42,7 +42,10 @@ class CollectionService:
         value = setting.get_secret_value().strip() if setting else ""
         return value or None
 
-    def collect(self, request: CollectionRequest) -> CollectionResult:
+    def collect(self, request: CollectionRequest, *, full_scan_pages: int | None = None) -> CollectionResult:
+        # HTTP requests keep their small page limit. Only the scheduled CLI opts into a full scan.
+        if full_scan_pages is not None and not 1 <= full_scan_pages <= 500:
+            raise ValueError("full_scan_pages must be between 1 and 500")
         try:
             run_id = self._repository.start_run(request.github_run_id, request.github_run_attempt)
         except DuplicateRun:
@@ -54,7 +57,7 @@ class CollectionService:
         try:
             with self._client_factory() as client:
                 for source in dict.fromkeys(request.sources):
-                    results.append(self._collect_source(client, run_id, source, request))
+                    results.append(self._collect_source(client, run_id, source, request, full_scan_pages))
         except Exception:
             self._finish(run_id, "failed")
             raise
@@ -71,7 +74,8 @@ class CollectionService:
             logger.error("Could not finish collection run %s (%s)", run_id, type(exc).__name__)
 
     def _collect_source(
-        self, client: httpx.Client, run_id, source: Source, request: CollectionRequest
+        self, client: httpx.Client, run_id, source: Source, request: CollectionRequest,
+        full_scan_pages: int | None = None,
     ) -> SourceCollectionResult:
         try:
             source_run_id = self._repository.start_source(run_id, source)
@@ -86,13 +90,17 @@ class CollectionService:
             error_code = "SOURCE_KEY_MISSING"
         else:
             try:
-                for page_no in range(1, request.pages + 1):
+                for page_no in range(1, (full_scan_pages or request.pages) + 1):
                     page = fetch_page(client, source, page_no, request.per_page, key)
                     fetched.extend(page.items)
                     if len(page.items) < request.per_page or (
                         page.total_count is not None and page_no * request.per_page >= page.total_count
                     ):
                         break
+                else:
+                    if full_scan_pages is not None:
+                        # Do not publish a truncated snapshot as a successful daily refresh.
+                        raise FetchError("PAGE_LIMIT_REACHED")
                 was_fetched = True
             except FetchError as error:
                 error_code = error.code
