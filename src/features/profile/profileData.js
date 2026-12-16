@@ -15,8 +15,8 @@ export const initialProfile = {
 const labels = {
   job: { seeking: '구직 중', working: '재직 중', student: '학생' },
   income: {
-    low: '중위소득 60% 이하',
-    mid: '중위소득 61~100%',
+    low: '중위소득 50% 이하',
+    mid: '중위소득 51~100%',
     high: '중위소득 100% 초과',
   },
   household: { one: '1인 가구', family: '가족과 거주' },

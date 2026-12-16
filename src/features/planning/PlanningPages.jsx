@@ -1,4 +1,5 @@
 import Icon from '../../shared/Icon.jsx'
+import { isDemoMode } from '../../shared/config.js'
 import { CardSkeletons } from '../../shared/Skeleton.jsx'
 import { StatusBadge } from '../benefits/BenefitCard.jsx'
 import {
@@ -107,8 +108,8 @@ export function PlanPage({
     const downloaded = downloadCalendar(items)
     onToast(
       downloaded
-        ? '예시 일정 파일을 만들었어요.'
-        : '날짜가 있는 예시 일정을 먼저 담아주세요.',
+        ? '일정 파일을 만들었어요.'
+        : '마감일이 있는 혜택을 먼저 담아주세요.',
     )
   }
 
@@ -168,7 +169,7 @@ export function PlanPage({
                       <p>
                         <StatusBadge verdict={verdict} />{' '}
                         {item.due
-                          ? '마감 ' + dateLabel(item.due) + ' · 예시 일정'
+                          ? '마감 ' + dateLabel(item.due) + (isDemoMode ? ' · 예시 일정' : '')
                           : '기한은 공고별 확인이 필요해요.'}
                       </p>
                       <div className="schedule-actions">

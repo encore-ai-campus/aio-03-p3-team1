@@ -43,7 +43,7 @@ const modeMessages = {
 
 const emptyMessages = {
   filtered: {
-    title: '검색 조건에 맞는 예시가 없어요.',
+    title: '검색 조건에 맞는 공고가 없어요.',
     copy: '검색어를 바꾸거나 분야·조건 필터를 초기화해 보세요.',
     action: '필터 초기화',
   },
@@ -370,6 +370,12 @@ export default function ExplorePage({
             </div>
           </div>
         )}
+        {useServer && !server.loading && server.correctedQuery && (
+          <p className="search-corrected" role="status">
+            ‘{server.searched}’(으)로 찾은 공고가 없어{' '}
+            <strong>‘{server.correctedQuery}’</strong> 결과를 보여 드려요.
+          </p>
+        )}
         <div
           className={
             'benefit-grid' + (useServer && server.loading && list.length ? ' is-loading' : '')
@@ -459,30 +465,32 @@ export default function ExplorePage({
         )}
         <p className="section-footnote">
           {live
-            ? '정부24 · 기업마당 공고를 매일 모아 보여 드려요. 실제 선정과 신청은 각 기관에서 해요.'
+            ? '정부24 · 기업마당 공고를 모아 보여 드려요. 실제 선정과 신청은 각 기관에서 해요.'
             : '모든 공고와 금액·날짜는 시연용입니다. 실제 자격 심사나 신청 접수로 연결되지 않습니다.'}
         </p>
-        <div className="demo-controls">
-          <span>시연 기준일 2026.12.10 · 화면 상태를 바꿔 볼 수 있어요.</span>
-          <div>
-            <label htmlFor="demoMode">상태 체험</label>
-            <select
-              id="demoMode"
-              className="field-select"
-              value={mode}
-              onChange={(event) => onMode(event.target.value)}
-            >
-              {Object.entries(modeOptions).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <button type="button" id="resetDemo" onClick={onReset}>
-              데모 초기화
-            </button>
+        {!live && (
+          <div className="demo-controls">
+            <span>시연 기준일 2026.12.10 · 화면 상태를 바꿔 볼 수 있어요.</span>
+            <div>
+              <label htmlFor="demoMode">상태 체험</label>
+              <select
+                id="demoMode"
+                className="field-select"
+                value={mode}
+                onChange={(event) => onMode(event.target.value)}
+              >
+                {Object.entries(modeOptions).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <button type="button" id="resetDemo" onClick={onReset}>
+                데모 초기화
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )

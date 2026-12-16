@@ -183,8 +183,8 @@ export function setBenefits(list, source = 'api') {
 const valueLabels = {
   job: { seeking: '구직 중', working: '재직 중', student: '학생' },
   income: {
-    low: '중위소득 60% 이하',
-    mid: '중위소득 61~100%',
+    low: '중위소득 50% 이하',
+    mid: '중위소득 51~100%',
     high: '중위소득 100% 초과',
   },
   household: { one: '1인 가구', family: '가족과 거주' },
@@ -269,7 +269,7 @@ function conditionText(field, expected, upperBound) {
     case 'workers':
       return expected + '명 미만'
     case 'income':
-      return expected === 'low' ? '중위소득 60% 이하' : '중위소득 100% 이하'
+      return expected === 'low' ? '중위소득 50% 이하' : '중위소득 100% 이하'
     default:
       return valueText(field, expected)
   }
