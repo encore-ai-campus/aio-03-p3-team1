@@ -82,14 +82,14 @@ LLM은 질문과 자료를 읽고 판단·답변을 만드는 언어 모델이�
 
 ## 6. 기억·이력·데이터 보관 범위
 
-| 정보 | 보관 위치 | 범위와 한계 |
+| 정보 | 보관 위치 | 저장 내용 |
 | --- | --- | --- |
 | 실행 중 상태·중간 검색 결과 | LangGraph 요청 메모리 | 현재 요청을 처리하는 동안만 사용 |
 | 후속 질문에 필요한 정보 | `consultation_chat_turns.context` | 사용자별 조건·후보·선택·질문 대기 상태. 전체 대화 원문 보관과는 다름 |
 | 저장한 사용자 조건 | `user_benefit_conditions` | 사용자가 저장하거나 상담에서 확인한 프로필 조건 |
 | 관심·준비 상태 | `user_benefit_states` | 저장·신청 준비·서류 체크 |
 | 실행 근거 | `consultations`, `consultation_steps`, `consultation_sources` | 같은 요청 ID로 상태·검색어·판단 요약·출처·시도를 연결 |
-| 공고 최신 내용 | `notice`, `notice_embeddings` | 공고 갱신과 내용 해시 기반 색인. 과거 본문 전체 재현은 지원하지 않음 |
+| 공고 최신 내용 | `notice`, `notice_embeddings` | 최신 공고 내용과 내용 해시 기반 검색 색인 |
 | 초기 공고 테이블 | `notices` | 현재 검색·수집의 데이터 원본은 아님. 준비 상태 검사에서 아직 참조하므로 유지 |
 
 실행 기록에는 요청 ID, 검색 목적, 판단 사유, 단계별 결과를 저장한다. 비밀키와 모델의 내부 추론은 저장하지 않는다. 각 단계가 끝날 때 저장하므로 다음 단계가 실패해도 앞 단계의 기록은 남는다.
@@ -114,14 +114,10 @@ LLM은 질문과 자료를 읽고 판단·답변을 만드는 언어 모델이�
 
 AG-N1의 요청 ID는 `0ee4384a-b867-4d1b-af18-18c98eec262f`이며 같은 JSON의 `steps`가 역할별 전달과 검증을 연결한다. 개인·사업자 혼합 요청에서 네 에이전트 모두 LLM으로 판단했으며(`planning_mode=model`), 검증 결과는 수용(`accept`)이었다. 재검색 피드백·한도 종료는 자동 단위 시험으로 별도 검증했다. 실제 LLM 정상 시험에서는 재검색 없이 결과를 수용했다.
 
-통합 테스트 실행 방법은 [도구 안내](tools/README.md)에 있다. AG-C1은 인증과 대화 저장을 테스트용 메모리 구현으로 대체했다. 실제 사용자 로그인과 DB 대화 저장은 별도 테스트가 필요하다. 같은 질문도 LLM 응답과 공고 갱신에 따라 답변·후보 수가 달라질 수 있다.
+AG-C1은 테스트용 메모리 인증·저장으로 실제 DB·LLM 대화 API를 확인했다. 별도로 배포 서비스에 로그인해 공고 검색·후속 질문·전체 탐색을 실행한 [사용 화면](assets/screenshots/README.md)도 보관했다. 통합 테스트 실행 방법은 [도구 안내](tools/README.md)에 있다.
 
-## 9. 주요 코드와 한계
+## 9. 주요 코드
 
 핵심 파일은 [workflow.py](../backend/app/features/consultations/workflow.py), [decisions.py](../backend/app/features/consultations/decisions.py), [chat.py](../backend/app/features/consultations/chat.py), [agents.py](../backend/app/features/consultations/agents.py), [repository.py](../backend/app/features/consultations/repository.py)이다.
 
-- 사용자 조건·지역 해석과 공고 원문 품질에 따라 확인 질문이나 추가 검토가 필요하다.
-- 단일 EC2 전체 장애는 같은 서버의 두 API만으로 해결하지 못한다.
-- 프롬프트 공격은 입력 1건과 도구 권한 제한을 시험했다. 공고 본문에 숨긴 지시 등 다른 공격 유형은 추가 테스트가 필요하다.
-- 공고의 모든 과거 본문과 전체 대화 원문을 장기 보관하지 않는다. LLM이 매번 같은 결과를 내는 것도 보장하지 않는다.
-- 팀원별 담당 작업과 AI 활용 내용은 [팀원별 기여](team-contributions.md)에 명시한다.
+팀원별 담당 작업과 AI 활용 내용은 [팀원별 기여](team-contributions.md)에 있다. 테스트 범위와 구조상 제약은 [검증 범위와 한계](02-deployment-and-recovery.md#9-검증-범위와-한계)에 정리했다.

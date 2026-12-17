@@ -44,7 +44,7 @@
 
 ## 실제 사용 화면과 입력 예시
 
-배포된 서비스에서 시연 계정으로 실행한 화면입니다. 아래 건수는 2026-12-17 촬영 당시의 결과이며, 저장된 조건·공고 갱신·검색 판단에 따라 달라질 수 있습니다.
+2026-12-17 배포 서비스에서 시연 계정으로 실행한 화면입니다. 실제 입력과 검색 결과를 함께 정리했습니다.
 
 <details>
 <summary>서비스 홈 화면</summary>
@@ -93,7 +93,7 @@
 
 ![상담 조건과 전체 52건을 유지한 실제 혜택 탐색 화면](docs/assets/screenshots/benefits-explore.png)
 
-화면 촬영 방법과 실행 내용은 [사용 화면 안내](docs/assets/screenshots/README.md)에 정리했습니다. 로그인 정보는 공개 자료에 포함하지 않았습니다.
+화면 촬영 방법과 실행 내용은 [사용 화면 안내](docs/assets/screenshots/README.md)에 정리했습니다.
 
 ## 멀티 에이전트 구조
 
@@ -141,30 +141,23 @@ flowchart LR
 | 일일 공고 수집 | GitHub Actions가 매시간 17분에 확인하고, 한국시간 04:17 이후 당일 성공 기록이 없으면 수집합니다. |
 | 임베딩 갱신 | 공고를 추가·갱신한 뒤 내용이 바뀌었거나 색인이 필요한 공고의 임베딩을 생성합니다. |
 
-일일 수집·임베딩 갱신은 EC2를 거치지 않고 GitHub Actions에서 실행합니다. 당일 한 번 성공하면 이후 확인에서는 수집을 생략합니다. 예약 지연과 반복 실행의 미확인 사항은 보고서에 기록했습니다.
+일일 수집·임베딩 갱신은 GitHub Actions에서 실행합니다. 당일 한 번 성공하면 이후 확인에서는 실행 기록만 조회하고 중복 수집을 생략합니다.
 
-## 검증 결과
+## 실제 실행 결과
 
-2026-12-17 기록 기준입니다. 아래 수치는 당시 실행 결과이며, 저장소의 실시간 상태 표시가 아닙니다.
+2026-12-17에 확인한 테스트·배포·서비스 사용 결과입니다.
 
 | 검증 항목 | 확인 결과 | 기록 |
 | --- | --- | --- |
 | 백엔드 자동 테스트 | Ubuntu CI에서 223개 통과 | [CI 로그](docs/evidence/cicd/ci-native-linux-and-image.json) |
 | 프론트 테스트·빌드 | 테스트 11개 통과, 이미지 빌드·배포 성공 | [실행 요약](docs/evidence/cicd/ci-and-service-checks.json) |
 | 실제 EC2 장애·복구 | API 1 정지 중 API 2 응답 → 자동 재시작 → 준비 상태·요청 분산 재확인 | [복구 기록](docs/evidence/ec2-recovery/ec2-recovery-summary.json) |
-| 상담 처리 | 실제 DB·LLM으로 조건 질문·후속 질문·전체 탐색 확인. 인증·저장은 테스트용 구현 사용 | [대화 테스트](docs/evidence/agents/chat-flow-checks.json) |
-| 자동 수집 | 지연된 예약 실행 성공, 임베딩 23건 갱신·미색인 0건 | [예약·수집 기록](docs/evidence/data-refresh/schedule-fix-evidence.json) |
+| 대화 API 통합 테스트 | 실제 DB·LLM과 테스트용 인증·저장으로 조건 질문·후속 질문·전체 탐색 확인 | [대화 테스트](docs/evidence/agents/chat-flow-checks.json) |
+| 실제 서비스 사용 | 로그인 → 52건 검색 → 이전 공고 후속 질문 → 같은 조건으로 전체 탐색·20건 로드 | [사용 화면](docs/assets/screenshots/README.md) |
+| 자동 수집 | 예약 실행에서 정부24·기업마당 수집 성공, 임베딩 23건 갱신·미색인 0건 | [예약·수집 기록](docs/evidence/data-refresh/schedule-fix-evidence.json) |
 | 운영 알림 | 배포·수집·장애 복구 이메일 수신 | [알림 기록](docs/evidence/notifications/sns-email-receipt-evidence.json) |
 
-<details>
-<summary>추가 확인이 필요한 항목</summary>
-
-- 실제 운영 롤백과 EC2 전체 장애는 시험하지 않았습니다. 같은 EC2의 API 2개로 서버 전체 장애를 해결할 수는 없습니다.
-- 실제 브라우저 로그인부터 상담의 DB 저장까지 전체 흐름은 별도 확인이 필요합니다.
-- CI/CD 실패·시간 초과 알림의 실제 수신과 일일 예약의 반복 실행 안정성은 미확인입니다.
-- 실제 장애와 시험용 오류를 구분했으며, 부분 결과 안내를 복구 성공으로 집계하지 않았습니다.
-
-</details>
+실제 시험·모의 시험의 구분과 추가 검증 항목은 [보고서의 검증 범위와 한계](docs/02-deployment-and-recovery.md#9-검증-범위와-한계)에 모았습니다.
 
 ## 제출 문서
 
@@ -277,7 +270,7 @@ docs/
 .github/actions-policy.md      제출 저장소의 Actions 정책
 ```
 
-프로젝트별 실행 설명은 [백엔드 README](backend/README.md)와 [프론트 README](frontend/README.md)에 있습니다. 프론트 README에는 초기 데모 설명도 남아 있으므로 현재 구현·테스트 범위는 제출 보고서를 기준으로 확인하세요.
+프로젝트별 실행 설명은 [백엔드 README](backend/README.md)와 [프론트 README](frontend/README.md)에 있습니다. 현재 구현과 실행 결과는 [제출 보고서](docs/README.md)에 정리했습니다.
 
 <details>
 <summary>운영 저장소와 제출 저장소 구분</summary>
