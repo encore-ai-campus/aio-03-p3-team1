@@ -1,0 +1,52 @@
+{
+  "scenario": "ec2_single_backend_hang_recovery",
+  "phase": "fault_injected_and_failover_observed",
+  "evidence_source": "user-provided EC2 Session Manager terminal output",
+  "command_sequence_started_at_server": "2026-12-17T01:40:25+00:00",
+  "command_sequence_started_at_kst": "2026-12-17T10:40:25+09:00",
+  "fault_injection_exact_time": "not separately measured; date command preceded version probe and injection",
+  "app_version": "sha-3275b0be8d11",
+  "fault": {
+    "target": "jupjup-api-1-1",
+    "command": "sudo docker kill -s STOP jupjup-api-1-1",
+    "command_output": "jupjup-api-1-1",
+    "kind": "intentional process stop signal; no manual recovery reported"
+  },
+  "public_probe": {
+    "url": "https://jupjup-ai.duckdns.org/api/version",
+    "responses": [
+      {
+        "http_status": 200,
+        "upstream": "api-2:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-2:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-2:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-2:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-2:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-2:8000"
+      }
+    ]
+  },
+  "observed_failover_passed": true,
+  "automatic_recovery_verified": false,
+  "next_required_evidence": [
+    "watchdog recovery logs",
+    "api-1 direct readiness",
+    "restored traffic distribution",
+    "notification receipt"
+  ]
+}

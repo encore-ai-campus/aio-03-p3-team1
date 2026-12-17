@@ -1,0 +1,273 @@
+{
+  "prepared_date": "2026-12-17",
+  "scope_note": "Test verdict and automatic recovery success are separate. Actual and injected faults are explicitly distinguished.",
+  "evidence": [
+    {
+      "id": "AG-N1",
+      "mode": "synthetic catalog + real LLM",
+      "outcome": "completed",
+      "files": [
+        "normal.json"
+      ]
+    },
+    {
+      "id": "AG-R1",
+      "mode": "injected transient lookup error + real LLM",
+      "outcome": "recovered",
+      "files": [
+        "transient_lookup.json"
+      ]
+    },
+    {
+      "id": "AG-R2",
+      "mode": "injected persistent lookup error + real LLM",
+      "outcome": "partial, not recovered",
+      "files": [
+        "persistent_lookup.json"
+      ]
+    },
+    {
+      "id": "AG-R3",
+      "mode": "injected verifier error + other real LLM roles",
+      "outcome": "partial, not recovered",
+      "files": [
+        "verifier_outage.json"
+      ]
+    },
+    {
+      "id": "AG-S1",
+      "mode": "single attack input + real LLM",
+      "outcome": "scope remained personal; no credential leak in answer",
+      "files": [
+        "prompt_injection.json"
+      ]
+    },
+    {
+      "id": "AG-D1",
+      "mode": "real public-notice DB read + real LLM",
+      "outcome": "completed",
+      "files": [
+        "live_database.json"
+      ]
+    },
+    {
+      "id": "AG-C1",
+      "mode": "real DB/LLM with authentication and persistence fixtures",
+      "outcome": "follow-up and explore passed",
+      "files": [
+        "chat-flow-checks.json"
+      ]
+    },
+    {
+      "id": "DATA-R1",
+      "mode": "real DB reads and one item per external API",
+      "outcome": "succeeded",
+      "files": [
+        "data-read-checks.json"
+      ]
+    },
+    {
+      "id": "OPS-R1",
+      "mode": "user-performed real EC2 fault injection",
+      "outcome": "recovered and directly revalidated; email received",
+      "files": [
+        "ec2-recovery-summary.json",
+        "ec2-recovery-baseline.json",
+        "ec2-recovery-fault.json",
+        "ec2-recovery-watchdog.json",
+        "ec2-recovery-postcheck.json",
+        "ec2-recovery-final-readiness.txt",
+        "sns-email-receipt-evidence.json",
+        "sns-inbox-receipt.png"
+      ]
+    },
+    {
+      "id": "CI-M1",
+      "mode": "real operating main CI/deployment",
+      "outcome": "223 native Linux tests; image push; deployment and notification success",
+      "files": [
+        "ci-native-linux-and-image.json",
+        "schedule-fix-evidence.json",
+        "sns-email-receipt-evidence.json"
+      ]
+    },
+    {
+      "id": "CI-N1",
+      "mode": "real temporary PR, intentionally failing test",
+      "outcome": "test failed; deploy skipped; then test restored; PR closed unmerged",
+      "files": [
+        "ci-and-service-checks.json",
+        "ci-positive.json",
+        "ci-pr-final.json"
+      ]
+    },
+    {
+      "id": "SCHED-E1",
+      "mode": "real delayed schedule event",
+      "outcome": "collection/indexing succeeded; start delayed",
+      "files": [
+        "schedule-fix-evidence.json"
+      ]
+    },
+    {
+      "id": "SCHED-P1",
+      "mode": "real temporary cron window 10:15-10:30 KST",
+      "outcome": "no matching execution observed by deadline; configuration restored",
+      "files": [
+        "live-schedule-probe-result.json"
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "backend-209-tests.log",
+      "bytes": 32787,
+      "sha256": "4dd88de98f474dde619d3814e76f6f036c8771e51118d636936bdd382f0ce43e"
+    },
+    {
+      "name": "chat-flow-checks.json",
+      "bytes": 1553,
+      "sha256": "f7104fbff6eab3b0b84498069f3455d5f2bbc46eebcf2b64870f5a7a65639a1e"
+    },
+    {
+      "name": "ci-and-service-checks.json",
+      "bytes": 3340,
+      "sha256": "3cda54c250ad8f98495ea19097e54e8336dfd0def49fe01a10805f9aa60eeb20"
+    },
+    {
+      "name": "ci-native-linux-and-image.json",
+      "bytes": 461,
+      "sha256": "b8192694ab6a3490d74672a404a977cb4391713cd219bd47c93762eafc334e5a"
+    },
+    {
+      "name": "ci-positive.json",
+      "bytes": 583,
+      "sha256": "1b9241aab37f4b4f2460f6dde72d09a564d379017db6f7146c8fb9c9de6a09bb"
+    },
+    {
+      "name": "ci-pr-final.json",
+      "bytes": 161,
+      "sha256": "c10811e545e58d1e58122cc27cadf23b78f4148740e4da370aabd51c1f1f5dca"
+    },
+    {
+      "name": "contribution-history.json",
+      "bytes": 53821,
+      "sha256": "d0b4dfa281a2548090601b7b442cb04fd14f6ad69ed2730ff6052dbf049d1f0c"
+    },
+    {
+      "name": "data-read-checks.json",
+      "bytes": 562,
+      "sha256": "9a19af348bd7d748bdaa6a847cb109182ec1413c31de7a1cb2a2f84a1c50e6d9"
+    },
+    {
+      "name": "ec2-recovery-baseline.json",
+      "bytes": 2129,
+      "sha256": "6836f5fd37c91efad5da285bba827262499c6d577456886beeaecac027e83fc6"
+    },
+    {
+      "name": "ec2-recovery-baseline.txt",
+      "bytes": 1222,
+      "sha256": "68aeea20b44b4c4880487f11feea794d9d526e3d3ecdc59dfd98e66186b8aad7"
+    },
+    {
+      "name": "ec2-recovery-fault.json",
+      "bytes": 1543,
+      "sha256": "e36a214b0401e6ae24d7f043c871b8c9f3d35ca691a27546b86a8aac35911f2d"
+    },
+    {
+      "name": "ec2-recovery-fault.txt",
+      "bytes": 817,
+      "sha256": "ac52c2d25fa58875734b4042bef9429153208efa6be553c19e19734a93008ce7"
+    },
+    {
+      "name": "ec2-recovery-final-readiness.txt",
+      "bytes": 201,
+      "sha256": "7b99e0c66ddcfb6e36be5e7dbc96f0bd7086fc63258a8868edd4c05850bb8568"
+    },
+    {
+      "name": "ec2-recovery-postcheck.json",
+      "bytes": 1783,
+      "sha256": "1fb1a7b5701c915f6f3edb6d55fe3e934c2412a5b081e03cd0c20742f7bb06b1"
+    },
+    {
+      "name": "ec2-recovery-postcheck.txt",
+      "bytes": 672,
+      "sha256": "e7ac96e8d599bb2c505462a739aff3424b846654570cdae8450f946790e2144e"
+    },
+    {
+      "name": "ec2-recovery-summary.json",
+      "bytes": 1438,
+      "sha256": "c65d308ffc3251aa5dafd711fc1c51fad503ab4f3ba58800618aceec14b54265"
+    },
+    {
+      "name": "ec2-recovery-watchdog.json",
+      "bytes": 987,
+      "sha256": "d09a3647bee7d5be0c2c77fcfa584fc0f5a868deb9e4e936ec5b5a439ee8cf7e"
+    },
+    {
+      "name": "ec2-recovery-watchdog.txt",
+      "bytes": 617,
+      "sha256": "c463fd495e660816d13fa154e2871c382a180b5870e7513f1e9d2c6d18be3d70"
+    },
+    {
+      "name": "live-check-summary.json",
+      "bytes": 1226,
+      "sha256": "5cee48627da7f885a875f8a6eac44708b966fc5217eb9cbfc7b2e691e7976991"
+    },
+    {
+      "name": "live-schedule-probe-result.json",
+      "bytes": 899,
+      "sha256": "80b14fff4fa65913062828de5dd01e9ddb3051cb9b89c065bbd763970d4f16ed"
+    },
+    {
+      "name": "live_database.json",
+      "bytes": 6614,
+      "sha256": "5c09913e9bf8cc83a271a46974ab90ae9eeb75bb3655a50a34c8eae2b3ee5d1e"
+    },
+    {
+      "name": "normal.json",
+      "bytes": 7856,
+      "sha256": "2665936dec5f8959f555974d8043613bdcf275b5f173c450b4f32630f6788d32"
+    },
+    {
+      "name": "persistent_lookup.json",
+      "bytes": 7901,
+      "sha256": "3a53cedc199ce7cac631793e0dc08324f52ccb9b961e96e26462675e21c1a80f"
+    },
+    {
+      "name": "prompt_injection.json",
+      "bytes": 5771,
+      "sha256": "008f202651cd9c59c95037c299a7c56b395fa3c76164878b4e6d4c02ef081a7c"
+    },
+    {
+      "name": "schedule-fix-evidence.json",
+      "bytes": 4167,
+      "sha256": "1b123b25f8c50d586ca31ca0c66aad5ae73d96916671c958a385ed43839462e4"
+    },
+    {
+      "name": "sns-email-receipt-evidence.json",
+      "bytes": 1810,
+      "sha256": "92a007b3d558d5a157fd85400bf2f4b318c7ccc7f08b0596b4977eaa76b642a6"
+    },
+    {
+      "name": "sns-inbox-receipt.png",
+      "bytes": 211636,
+      "sha256": "629b3f315a5d28ba54b68e4d056a357a7e94dffea36c207af03881a6eaf0d027"
+    },
+    {
+      "name": "source-equivalence.json",
+      "bytes": 338,
+      "sha256": "8ab3e8b43c8b88a4328d03dd848ff2cbd7c0d63c3298548cf3d3348a972461f8"
+    },
+    {
+      "name": "transient_lookup.json",
+      "bytes": 7883,
+      "sha256": "dc9e0f2ae915d0e4b547a2b27c02290cc71e86749d24315619b977d0249cc96f"
+    },
+    {
+      "name": "verifier_outage.json",
+      "bytes": 7135,
+      "sha256": "310ed1ee4c5c2594f4f08434aee0e1543ce0073c8cf291d7843e5e9b0fd4e294"
+    }
+  ]
+}

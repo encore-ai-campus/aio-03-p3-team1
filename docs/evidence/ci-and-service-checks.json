@@ -1,0 +1,127 @@
+{
+  "backend_ci": {
+    "id": 49692835525,
+    "head_sha": "1c384e603a04459d7f6ab7c77ea8fac214a04a12",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/joel10195/aio-03-p3-1team-backend/actions/runs/49692835525",
+    "created_at": "2026-12-16T01:27:03Z",
+    "jobs": [
+      {
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "deploy",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "notify",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "test_evidence": [
+      "Ran 209 tests in 3.608s"
+    ]
+  },
+  "frontend_ci": {
+    "id": 49685004734,
+    "head_sha": "abf1a8dd7c8f445e4348cddffd62fc17b6112288",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/joel10195/aio-03-p3-1team-frontend/actions/runs/49685004734",
+    "created_at": "2026-12-16T00:36:36Z",
+    "jobs": [
+      {
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "deploy",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "notify",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "test_evidence": [
+      "tests 11",
+      "pass 11",
+      "fail 0"
+    ]
+  },
+  "ci_negative_runs": [
+    {
+      "id": 49942996839,
+      "head_sha": "126e3fec43590dd5e8f39676d49cf47b362a2f15",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "failure",
+      "html_url": "https://github.com/joel10195/aio-03-p3-1team-backend/actions/runs/49942996839"
+    }
+  ],
+  "ci_negative_jobs": [
+    {
+      "name": "test",
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "name": "deploy",
+      "status": "completed",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "notify",
+      "status": "completed",
+      "conclusion": "skipped"
+    }
+  ],
+  "ci_negative_evidence": [
+    "2026-12-17T00:37:24.0029098Z FAIL: test_intentional_failure_blocks_ci (test_pipeline_gate_demo.PipelineGateDemo.test_intentional_failure_blocks_ci)",
+    "2026-12-17T00:37:24.0040405Z Ran 210 tests in 3.562s",
+    "2026-12-17T00:37:24.0041319Z FAILED (failures=1)",
+    "2026-12-17T00:37:24.0029085Z FAIL: test_intentional_failure_blocks_ci (test_pipeline_gate_demo.PipelineGateDemo.test_intentional_failure_blocks_ci)",
+    "2026-12-17T00:37:24.0040402Z Ran 210 tests in 3.562s",
+    "2026-12-17T00:37:24.0041316Z FAILED (failures=1)"
+  ],
+  "production_http": {
+    "/": {
+      "status": 200
+    },
+    "/api/version": {
+      "status": 200,
+      "body": {
+        "app_version": "sha-1c384e603a04"
+      }
+    },
+    "/version": {
+      "status": 200,
+      "body": {
+        "web_version": "sha-abf1a8dd7c8f"
+      }
+    },
+    "/health/ready": {
+      "status": 200,
+      "body": {
+        "status": "ready"
+      }
+    },
+    "/api/v1/benefits?kind=personal&page_size=1": {
+      "status": 200
+    }
+  },
+  "upstream_observation": {
+    "api-2:8000": 5,
+    "api-1:8000": 5
+  }
+}

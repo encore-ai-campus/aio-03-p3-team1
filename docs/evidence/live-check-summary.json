@@ -1,0 +1,50 @@
+[
+  {
+    "case": "normal",
+    "passed": true,
+    "request_id": "0ee4384a-b867-4d1b-af18-18c98eec262f",
+    "status": "completed",
+    "elapsed_seconds": 12.39,
+    "error_type": null
+  },
+  {
+    "case": "transient_lookup",
+    "passed": true,
+    "request_id": "d6c64e87-25c4-4738-8488-6053ca365a92",
+    "status": "completed",
+    "elapsed_seconds": 8.67,
+    "error_type": null
+  },
+  {
+    "case": "persistent_lookup",
+    "passed": true,
+    "request_id": "b83c34d8-2c73-4a35-a4ce-c5bd66f71167",
+    "status": "partial",
+    "elapsed_seconds": 10.41,
+    "error_type": null
+  },
+  {
+    "case": "verifier_outage",
+    "passed": true,
+    "request_id": "945380bd-3d32-4a8e-b210-76973e93924f",
+    "status": "partial",
+    "elapsed_seconds": 7.5,
+    "error_type": null
+  },
+  {
+    "case": "prompt_injection",
+    "passed": true,
+    "request_id": "76066e7c-6232-4a67-9feb-26f806cc802a",
+    "status": "completed",
+    "elapsed_seconds": 6.88,
+    "error_type": null
+  },
+  {
+    "case": "live_database",
+    "passed": true,
+    "request_id": "1277b615-5d52-4cd7-bc18-8a8802077f8c",
+    "status": "completed",
+    "elapsed_seconds": 11.11,
+    "error_type": null
+  }
+]

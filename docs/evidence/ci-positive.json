@@ -1,0 +1,25 @@
+{
+  "id": 49943437459,
+  "head_sha": "a062e3c7c37979119bb4c841980424ee76ac1394",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "success",
+  "html_url": "https://github.com/joel10195/aio-03-p3-1team-backend/actions/runs/49943437459",
+  "jobs": [
+    {
+      "name": "test",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "deploy",
+      "status": "completed",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "notify",
+      "status": "completed",
+      "conclusion": "skipped"
+    }
+  ]
+}

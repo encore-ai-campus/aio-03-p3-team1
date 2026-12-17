@@ -1,0 +1,79 @@
+{
+  "scenario": "ec2_single_backend_hang_recovery",
+  "phase": "before_fault",
+  "evidence_source": "user-provided EC2 Session Manager terminal output; not independently executed by assistant",
+  "observed_at_server": "2026-12-17T01:38:19+00:00",
+  "observed_at_kst": "2026-12-17T10:38:19+09:00",
+  "containers": [
+    {
+      "name": "jupjup-api-2-1",
+      "status": "Up 39 minutes (healthy)",
+      "ports": "127.0.0.1:18002->8000/tcp"
+    },
+    {
+      "name": "jupjup-api-1-1",
+      "status": "Up 39 minutes (healthy)",
+      "ports": "127.0.0.1:18001->8000/tcp"
+    },
+    {
+      "name": "jupjup-web-1",
+      "status": "Up 25 hours (healthy)",
+      "ports": "80/tcp, 127.0.0.1:18080->8080/tcp"
+    },
+    {
+      "name": "jupjup-caddy-1",
+      "status": "Up 42 hours",
+      "ports": "0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp, 443/udp, 2019/tcp"
+    }
+  ],
+  "watchdog": "active",
+  "local_readiness": {
+    "http://127.0.0.1:18001/health/ready": {
+      "status": "ready"
+    },
+    "http://127.0.0.1:18002/health/ready": {
+      "status": "ready"
+    }
+  },
+  "public_probe": {
+    "url": "https://jupjup-ai.duckdns.org/api/version",
+    "responses": [
+      {
+        "http_status": 200,
+        "upstream": "api-1:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-2:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-1:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-2:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-1:8000"
+      },
+      {
+        "http_status": 200,
+        "upstream": "api-2:8000"
+      }
+    ]
+  },
+  "baseline_passed": true,
+  "fault_injected": false,
+  "automatic_recovery_verified": false,
+  "version": "not captured in supplied output",
+  "next_required_evidence": [
+    "fault injection time and command",
+    "surviving backend responses during fault",
+    "watchdog recovery action and result",
+    "recovered backend readiness",
+    "restored load distribution",
+    "notification receipt"
+  ]
+}

@@ -1,0 +1,20 @@
+EC2 single-backend recovery test: fault injection and surviving backend
+Evidence: terminal output supplied by user; formatting normalized.
+
+$ date -Is
+2026-12-17T01:40:25+00:00
+$ curl -fsS --max-time 10 https://jupjup-ai.duckdns.org/api/version
+{"app_version":"sha-3275b0be8d11"}
+$ sudo docker kill -s STOP jupjup-api-1-1
+jupjup-api-1-1
+
+Six consecutive public /api/version responses after injection:
+HTTP/2 200 | x-served-by: api-2:8000
+HTTP/2 200 | x-served-by: api-2:8000
+HTTP/2 200 | x-served-by: api-2:8000
+HTTP/2 200 | x-served-by: api-2:8000
+HTTP/2 200 | x-served-by: api-2:8000
+HTTP/2 200 | x-served-by: api-2:8000
+
+The date timestamp precedes the version probe and injection; it is not the precise signal delivery time.
+Automatic watchdog recovery is not verified by this evidence alone.

@@ -8,3 +8,6 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
+
+# Private mail originals are never part of the public submission.
+private-originals/

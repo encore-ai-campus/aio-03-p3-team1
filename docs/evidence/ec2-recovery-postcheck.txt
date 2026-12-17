@@ -1,0 +1,17 @@
+Post-recovery evidence supplied by user (formatting normalized).
+Server time: 2026-12-17T01:44:01+00:00
+jupjup-api-2-1: Up 46 minutes (healthy)
+jupjup-api-1-1: Up 2 minutes (healthy)
+jupjup-web-1: Up 25 hours (healthy)
+jupjup-caddy-1: Up 42 hours
+
+Public /api/version responses:
+HTTP/2 200 | x-served-by: api-1:8000
+HTTP/2 200 | x-served-by: api-2:8000
+HTTP/2 200 | x-served-by: api-1:8000
+HTTP/2 200 | x-served-by: api-2:8000
+HTTP/2 200 | x-served-by: api-1:8000
+HTTP/2 200 | x-served-by: api-2:8000
+
+The pasted curl /health/ready command has no visible response body in the supplied output.
+Direct readiness and notification receipt remain unconfirmed.

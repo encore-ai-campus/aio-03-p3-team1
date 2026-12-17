@@ -1,0 +1,33 @@
+{
+  "notice_counts": [
+    {
+      "source": "bizinfo",
+      "count": 1104
+    },
+    {
+      "source": "gov24",
+      "count": 10877
+    }
+  ],
+  "embedding_count": [
+    {
+      "model": "text-embedding-3-small",
+      "count": 11981
+    }
+  ],
+  "pending_embeddings": 0,
+  "public_api": {
+    "gov24": {
+      "status": "ok",
+      "sample_count": 1,
+      "total_count": 10858,
+      "mapped": 1
+    },
+    "bizinfo": {
+      "status": "ok",
+      "sample_count": 1,
+      "total_count": 1070,
+      "mapped": 1
+    }
+  }
+}

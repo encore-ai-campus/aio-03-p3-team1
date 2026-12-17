@@ -1,0 +1,35 @@
+{
+  "scenario": "ec2_single_backend_hang_recovery",
+  "test_kind": "actual deployed EC2; intentional fault injection performed by user",
+  "app_version": "sha-3275b0be8d11",
+  "result": "passed",
+  "checks": {
+    "baseline_two_backends_ready": true,
+    "baseline_round_robin_3_each": true,
+    "api1_SIGSTOP_injection": true,
+    "api2_served_six_HTTP_200_during_fault": true,
+    "watchdog_automatic_restart_reported": true,
+    "api1_healthy_after_restart": true,
+    "post_recovery_round_robin_3_each": true,
+    "api1_direct_readiness_HTTP_200": true
+  },
+  "manual_recovery_required": false,
+  "notification_receipt": {
+    "status": "confirmed",
+    "evidence": "sns-email-receipt-evidence.json",
+    "method": "user-supplied screenshots"
+  },
+  "fault_sequence_started_at": "2026-12-17T01:40:25+00:00",
+  "watchdog_recovering_at": "2026-12-17T10:41:40+09:00",
+  "watchdog_recovered_at": "2026-12-17T10:42:02+09:00",
+  "watchdog_reported_recovery_seconds": 31,
+  "timing_note": "Exact signal-delivery time and final readiness time were not separately captured. Reported seconds=31 is preserved; do not treat it as a measured end-to-end outage duration.",
+  "evidence_files": [
+    "ec2-recovery-baseline.json",
+    "ec2-recovery-fault.json",
+    "ec2-recovery-watchdog.json",
+    "ec2-recovery-postcheck.json",
+    "ec2-recovery-final-readiness.txt",
+    "sns-email-receipt-evidence.json"
+  ]
+}

@@ -1,0 +1,28 @@
+EC2 single-backend recovery test: before fault
+Evidence: terminal output supplied by user via chat. No fault injected at this point.
+Server time: 2026-12-17T01:38:19+00:00 (KST 10:38:19)
+
+$ sudo docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+NAMES             STATUS                    PORTS
+jupjup-api-2-1     Up 39 minutes (healthy)   127.0.0.1:18002->8000/tcp
+jupjup-api-1-1     Up 39 minutes (healthy)   127.0.0.1:18001->8000/tcp
+jupjup-web-1       Up 25 hours (healthy)     80/tcp, 127.0.0.1:18080->8080/tcp
+jupjup-caddy-1     Up 42 hours               0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp, 443/udp, 2019/tcp
+
+$ sudo systemctl is-active jupjup-watchdog
+active
+
+$ curl -fsS --max-time 10 http://127.0.0.1:18001/health/ready
+{"status":"ready"}
+$ curl -fsS --max-time 10 http://127.0.0.1:18002/health/ready
+{"status":"ready"}
+
+Six consecutive public /api/version responses:
+HTTP/2 200 | x-served-by: api-1:8000
+HTTP/2 200 | x-served-by: api-2:8000
+HTTP/2 200 | x-served-by: api-1:8000
+HTTP/2 200 | x-served-by: api-2:8000
+HTTP/2 200 | x-served-by: api-1:8000
+HTTP/2 200 | x-served-by: api-2:8000
+
+Formatting normalized from supplied output; shell prompt wrapping omitted.

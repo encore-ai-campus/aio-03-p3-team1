@@ -1,0 +1,151 @@
+{
+  "commit": "3275b0be8d11203ff9a712e0788d823cc4d319ba",
+  "unit_tests": 223,
+  "exact_github_internal_cause": "not exposed by API",
+  "observed_issue": "schedule event generated late",
+  "delayed_schedule": {
+    "id": 49945771704,
+    "head_sha": "6d03678782800a7d5ff03708271e9cb8c897f1bd",
+    "event": "schedule",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:54:42Z",
+    "run_started_at": "2026-12-17T00:54:42Z",
+    "html_url": "https://github.com/joel10195/aio-03-p3-1team-backend/actions/runs/49945771704",
+    "jobs": [
+      {
+        "name": "refresh",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "notify",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "report": {
+      "status": "succeeded",
+      "phase": "finished",
+      "collection": {
+        "run_id": "f2a4ed94-2e52-4345-b246-096364e0b870",
+        "status": "succeeded",
+        "sources": [
+          {
+            "source": "gov24",
+            "source_run_id": "415b9433-edc1-4e93-9848-427fbcaee0fe",
+            "status": "succeeded",
+            "fetched_count": 10858,
+            "notice_count": 10858,
+            "skipped_count": 0,
+            "error_code": null
+          },
+          {
+            "source": "bizinfo",
+            "source_run_id": "3c87ffda-67c5-4bcc-a785-852e349d94b3",
+            "status": "succeeded",
+            "fetched_count": 1070,
+            "notice_count": 1070,
+            "skipped_count": 0,
+            "error_code": null
+          }
+        ]
+      },
+      "embedding": {
+        "indexed": 23,
+        "changed_during_indexing": 0,
+        "remaining": 0
+      },
+      "model_usage": [
+        {
+          "role": "embedding",
+          "model": "text-embedding-3-small",
+          "calls": 2,
+          "input_tokens": 9655,
+          "output_tokens": 0,
+          "cached_input_tokens": 0,
+          "cache_hits": 0,
+          "failures": 0,
+          "elapsed_ms": 2460
+        }
+      ]
+    }
+  },
+  "duplicate_guard": {
+    "id": 49946060117,
+    "head_sha": "3275b0be8d11203ff9a712e0788d823cc4d319ba",
+    "event": "workflow_dispatch",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-17T00:56:36Z",
+    "run_started_at": "2026-12-17T00:56:36Z",
+    "html_url": "https://github.com/joel10195/aio-03-p3-1team-backend/actions/runs/49946060117",
+    "jobs": [
+      {
+        "name": "gate",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "notify",
+        "status": "completed",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "refresh",
+        "status": "completed",
+        "conclusion": "skipped"
+      }
+    ],
+    "report": {
+      "date_kst": "2026-12-17",
+      "checked_at_kst": "2026-12-17T09:56:53.154283+09:00",
+      "event": "workflow_dispatch",
+      "should_run": false,
+      "reason": "already_refreshed_today",
+      "previous_success": {
+        "id": 49945771704,
+        "url": "https://github.com/joel10195/aio-03-p3-1team-backend/actions/runs/49945771704"
+      }
+    }
+  },
+  "ci_deploy": {
+    "id": 49946038906,
+    "head_sha": "3275b0be8d11203ff9a712e0788d823cc4d319ba",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/joel10195/aio-03-p3-1team-backend/actions/runs/49946038906",
+    "jobs": [
+      {
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "deploy",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "notify",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "production_http": {
+    "/api/version": {
+      "status": 200,
+      "body": {
+        "app_version": "sha-3275b0be8d11"
+      }
+    },
+    "/health/ready": {
+      "status": 200,
+      "body": {
+        "status": "ready"
+      }
+    }
+  }
+}

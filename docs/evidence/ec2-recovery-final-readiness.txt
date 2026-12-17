@@ -1,0 +1,6 @@
+Evidence supplied by user:
+$ curl -sS --max-time 10 -w '\nHTTP %{http_code}\n' http://127.0.0.1:18001/health/ready
+{"status":"ready"}
+HTTP 200
+
+Exact time of this final command was not supplied.

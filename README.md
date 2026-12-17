@@ -8,6 +8,15 @@
 - 백엔드 운영 저장소: [aio-03-p3-1team-backend](https://github.com/joel10195/aio-03-p3-1team-backend)
 - 프론트 운영 저장소: [aio-03-p3-1team-frontend](https://github.com/joel10195/aio-03-p3-1team-frontend)
 
+## 제출 보고서와 실행 증거
+
+- [멀티 에이전트 아키텍처 설계서](docs/01-multi-agent-architecture.md)
+- [배포 및 장애 복구 보고서](docs/02-deployment-and-recovery.md)
+- [파이프라인 구현 결과 보고서](docs/03-cicd-results.md)
+- [과제 기준 대조·문서 안내](docs/README.md) · [검증 증거](docs/evidence/README.md) · [팀원별 기여](docs/team-contributions.md)
+
+실제 EC2 단일 API 장애·자동 복구·readiness·분산 재개·이메일 수신을 확인했습니다. 모의 장애와 실제 시험을 구분하며, 일일 예약의 반복 안정성은 미확인으로 남깁니다. 발표 PPT는 팀에서 별도 준비합니다.
+
 ## 저장소 구성
 
 ```text
@@ -19,7 +28,7 @@ docs/source-history.json    가져온 원본 커밋·트리·커밋 수
 .github/README.md           제출 저장소의 Actions 비활성화 정책
 ```
 
-백엔드 상세 실행·API·배포 설명은 [backend/README.md](backend/README.md), 프론트 구성은 [frontend/README.md](frontend/README.md)를 참고하세요. 각 프로젝트 내부의 상대 경로는 해당 프로젝트 폴더를 기준으로 합니다.
+백엔드 상세 실행·API·배포 설명은 [backend/README.md](backend/README.md), 프론트 구성은 [frontend/README.md](frontend/README.md)를 참고하세요. 각 프로젝트 내부의 상대 경로는 해당 프로젝트 폴더를 기준으로 합니다. `frontend/README.md`에는 초기 데모 단계의 설명도 남아 있으며, 현재 API 연결·검증 범위는 위 제출 보고서에 정리했습니다.
 
 ## 주요 구현
 
@@ -83,7 +92,7 @@ docker build -t jupjup-web ./frontend
 
 **이 제출 저장소에서는 GitHub Actions를 실행하지 않습니다.** 저장소 설정에서 Actions를 비활성화했으며 루트 `.github/workflows/`에도 실행 파일을 두지 않았습니다. workflow 구현 파일은 프로젝트 하위 폴더에 원본 그대로 보관합니다. Secrets·AWS OIDC 권한을 제출 저장소로 이전하지 않았습니다.
 
-실제 배포와 매일 한국시간 오전 4시 17분의 공고 수집·임베딩 갱신은 기존 운영 저장소에서 계속 실행합니다. 운영 실행 기록은 [백엔드 Actions](https://github.com/joel10195/aio-03-p3-1team-backend/actions)와 [프론트 Actions](https://github.com/joel10195/aio-03-p3-1team-frontend/actions)에 있습니다. 운영 저장소의 접근 권한이 필요한 링크입니다.
+실제 배포는 기존 운영 저장소에서 수행합니다. 공고 수집은 매시간 17분 확인 후 한국시간 오전 4시 17분 이후 당일 성공 기록이 없을 때 실행하도록 구성했으며, 예약 지연과 근시각 시험의 미확인 결과는 보고서에 기록했습니다. 운영 실행 기록은 [백엔드 Actions](https://github.com/joel10195/aio-03-p3-1team-backend/actions)와 [프론트 Actions](https://github.com/joel10195/aio-03-p3-1team-frontend/actions)에 있습니다. 운영 저장소의 접근 권한이 필요한 링크입니다.
 
 ## 원본 커밋 이력 보존
 

@@ -1,0 +1,27 @@
+{
+  "scenario": "ec2_single_backend_hang_recovery",
+  "phase": "watchdog_recovery_reported",
+  "evidence_source": "user-provided EC2 journalctl output",
+  "events": [
+    {
+      "time": "2026-12-17T10:41:40+09:00",
+      "event": "recovering",
+      "service": "api-1",
+      "message": "api-1 응답 없음. 복구 조치: 재시작",
+      "action": "restart"
+    },
+    {
+      "time": "2026-12-17T10:42:02+09:00",
+      "event": "recovered",
+      "service": "api-1",
+      "message": "api-1 복구 성공: 재시작 (31초)",
+      "action": "restart",
+      "seconds": 31
+    }
+  ],
+  "watchdog_reported_success": true,
+  "manual_intervention_reported": false,
+  "independent_post_recovery_readiness_verified": false,
+  "post_recovery_load_distribution_verified": false,
+  "timing_note": "Preserved reported seconds=31. Event wall-clock timestamps differ by 22 seconds; timing methods differ and elapsed duration has not been independently verified."
+}

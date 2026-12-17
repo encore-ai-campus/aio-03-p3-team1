@@ -1,0 +1,26 @@
+{
+  "plan": {
+    "base_commit": "3275b0be8d11203ff9a712e0788d823cc4d319ba",
+    "cron": "15 1 * * *",
+    "target_utc": "2026-12-17T01:15:00+00:00",
+    "target_kst": "2026-12-17 10:15 KST",
+    "deadline_utc": "2026-12-17T01:30:00+00:00",
+    "created_at": "2026-12-17T01:09:56.996811+00:00",
+    "probe_commit": "a5fa95a314989f6005efe39216249458b2912319"
+  },
+  "passed": false,
+  "event_verified": false,
+  "restored": true,
+  "failure_reason": "No completed matching automatic schedule probe before deadline",
+  "restore_commit": "a687946e92be6fded14f6fff57635a495659d72a",
+  "remote_restore_verified": true,
+  "restored_workflow_blob": "caf38b8c6b8f5aaf029add33301acde6d464c04e",
+  "checked_at_utc": "2026-12-17T01:31:10.777649+00:00",
+  "observed_probe_schedule_runs": [],
+  "production_ready": {
+    "status": 200,
+    "body": {
+      "status": "ready"
+    }
+  }
+}

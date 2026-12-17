@@ -1,0 +1,50 @@
+{
+  "evidence_source": "six email screenshots supplied by user; not direct mailbox access",
+  "receipt_confirmed": true,
+  "channel": "AWS SNS email",
+  "sender": "AWS Notifications <no-reply@sns.amazonaws.com>",
+  "events": [
+    {
+      "subject": "[jupjup] recovering",
+      "event": "recovering",
+      "service": "api-1",
+      "event_time": "2026-12-17T10:41:40+09:00",
+      "received_time_display": "10:41",
+      "action": "restart"
+    },
+    {
+      "subject": "[jupjup] recovered",
+      "event": "recovered",
+      "service": "api-1",
+      "event_time": "2026-12-17T10:42:02+09:00",
+      "received_time_display": "10:42",
+      "action": "restart",
+      "reported_seconds": 31
+    },
+    {
+      "subject": "[jupjup] release_verified",
+      "event": "release_verified",
+      "service": "api",
+      "event_time": "2026-12-17T09:58:02+09:00",
+      "tag": "sha-3275b0be8d11",
+      "run_id": "49946038906",
+      "previous": "sha-1c384e603a04"
+    },
+    {
+      "subject": "[jupjup] api CI/CD: test=success deploy=success",
+      "test": "success",
+      "deploy": "success",
+      "commit": "3275b0be8d11203ff9a712e0788d823cc4d319ba",
+      "run_id": "49946038906"
+    },
+    {
+      "subject": "[jupjup] daily refresh: success",
+      "status": "success",
+      "received_time_display": "09:56",
+      "run_id": "49945771704"
+    }
+  ],
+  "public_metadata_note": "Recipient address, subscription identifier and unsubscribe URL intentionally omitted.",
+  "publication_note": "User explicitly approved image inclusion. The inbox overview was visually inspected and contains no recipient address, subscription identifier or unsubscribe URL. Detailed original email screenshots are excluded.",
+  "public_screenshot": "sns-inbox-receipt.png"
+}

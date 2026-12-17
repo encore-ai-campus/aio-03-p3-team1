@@ -1,0 +1,58 @@
+{
+  "authentication": "test-fixture-only",
+  "persistence": "in-memory-only",
+  "catalog": "real-public-notice-db",
+  "model": "real-OpenAI",
+  "steps": [
+    {
+      "input": "29살 관악구 구직자예요",
+      "kind": "clarification",
+      "turn_id": "de392d59-62cd-4c03-a8db-a512df21c5d2",
+      "total_count": null,
+      "candidate_count": 0
+    },
+    {
+      "input": "취업 훈련 지원이요",
+      "kind": "results",
+      "turn_id": "49e940fc-c641-4caf-9db7-655f8c21aab3",
+      "total_count": 56,
+      "candidate_count": 6
+    },
+    {
+      "input": "첫 번째 공고의 신청 방법은?",
+      "kind": "follow_up",
+      "turn_id": "42f76da1-36a1-4ac3-9907-0afea3f5b781",
+      "total_count": null,
+      "candidate_count": 0
+    },
+    {
+      "input": "6개밖에 없는 거야?",
+      "kind": "follow_up",
+      "turn_id": "1f4cf89b-aea7-4679-83eb-9084c97b3bf3",
+      "total_count": null,
+      "candidate_count": 0
+    }
+  ],
+  "explore": {
+    "total": 56,
+    "total_count": null,
+    "conditions": {
+      "personal": {
+        "residence": "관악구",
+        "age_years": 29,
+        "income_band": null,
+        "employment_status": "seeking",
+        "household_type": null,
+        "housing_status": null,
+        "education_status": null,
+        "construction_worker_household": null,
+        "income_code": null
+      },
+      "business": null
+    },
+    "search_topic": null,
+    "item_count": 20
+  },
+  "passed": true,
+  "elapsed_seconds": 15.55
+}

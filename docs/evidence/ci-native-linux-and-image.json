@@ -1,0 +1,10 @@
+{
+  "run_id": 49946038906,
+  "commit": "3275b0be8d11203ff9a712e0788d823cc4d319ba",
+  "image_tag": "sha-3275b0be8d11",
+  "source_url": "https://github.com/joel10195/aio-03-p3-1team-backend/actions/runs/49946038906",
+  "selected_log_lines": [
+    "2026-12-17T00:57:20.5723959Z sha-3275b0be8d11: digest: sha256:ed73e1e2f90b9d926633ef30529045de630fd592c88f7788c1234b4c2d836587 size: 2275",
+    "2026-12-17T00:56:43.1317273Z Ran 223 tests in 3.100s"
+  ]
+}

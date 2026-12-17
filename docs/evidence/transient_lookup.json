@@ -1,0 +1,273 @@
+{
+  "case": "transient_lookup",
+  "request_id": "d6c64e87-25c4-4738-8488-6053ca365a92",
+  "elapsed_seconds": 8.67,
+  "data_mode": "synthetic_catalog_real_llm",
+  "status": "completed",
+  "answer_mode": "rag",
+  "sources": [
+    {
+      "source": "gov24",
+      "search_status": "ok",
+      "candidate_count": 1,
+      "dataset_version_id": null,
+      "collected_at": "2026-12-17T00:38:20.876896Z",
+      "freshness": "latest_verified",
+      "error_code": null,
+      "recommended_count": 0,
+      "review_count": 0
+    },
+    {
+      "source": "bizinfo",
+      "search_status": "ok",
+      "candidate_count": 1,
+      "dataset_version_id": null,
+      "collected_at": "2026-12-17T00:38:22.506451Z",
+      "freshness": "latest_verified",
+      "error_code": null,
+      "recommended_count": 0,
+      "review_count": 0
+    }
+  ],
+  "steps": [
+    {
+      "task_id": "d466f3c7-d886-4b6c-a246-4ae27b4dc149",
+      "node": "PLAN",
+      "status": "succeeded",
+      "started_at": "2026-12-17T00:38:17.224957Z",
+      "finished_at": "2026-12-17T00:38:18.862535Z",
+      "error_code": null,
+      "summary": {
+        "condition_fields": [
+          "personal.income_band",
+          "business.employee_count"
+        ],
+        "agents": [
+          "gov24",
+          "bizinfo"
+        ],
+        "planning_mode": "model",
+        "handoffs": [
+          {
+            "source": "gov24",
+            "query": "서울 관악구 구직자 취업 지원 청년 취업 프로그램",
+            "purpose": "개인 조건에 맞는 구직·취업 지원을 탐색합니다."
+          },
+          {
+            "source": "bizinfo",
+            "query": "서울 마포구 음식점 키오스크 도입 지원사업 소상공인",
+            "purpose": "마포구 음식점의 키오스크 도입 관련 사업자 지원을 탐색합니다."
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "d8639bf3-17a4-4760-9d69-99647867720d",
+      "node": "PERSONAL",
+      "status": "succeeded",
+      "started_at": "2026-12-17T00:38:18.862535Z",
+      "finished_at": "2026-12-17T00:38:20.876896Z",
+      "error_code": null,
+      "summary": {
+        "candidate_count": 1,
+        "agent": "gov24",
+        "planning_mode": "model",
+        "attempt_count": 2,
+        "recovered": true,
+        "retry_error_code": "DATABASE_UNAVAILABLE",
+        "search_query": "구직자 취업 지원",
+        "decision_reason": "구직·취업 지원 목적에 맞는 핵심어로 검색합니다.",
+        "research_count": 0,
+        "feedback": null,
+        "retrieval_mode": "keyword",
+        "research_skipped": false
+      }
+    },
+    {
+      "task_id": "87475408-0af0-4431-be1c-1c705ddd2a64",
+      "node": "BUSINESS",
+      "status": "succeeded",
+      "started_at": "2026-12-17T00:38:20.876896Z",
+      "finished_at": "2026-12-17T00:38:22.506451Z",
+      "error_code": null,
+      "summary": {
+        "candidate_count": 1,
+        "agent": "bizinfo",
+        "planning_mode": "model",
+        "attempt_count": 1,
+        "recovered": false,
+        "retry_error_code": null,
+        "search_query": "키오스크",
+        "decision_reason": "음식점의 키오스크 도입 지원과 직접 관련된 핵심어입니다.",
+        "research_count": 0,
+        "feedback": null,
+        "retrieval_mode": "keyword",
+        "research_skipped": false
+      }
+    },
+    {
+      "task_id": "e08b27dc-ff88-47a6-a5e0-77e5be1eaf62",
+      "node": "VERIFY",
+      "status": "succeeded",
+      "started_at": "2026-12-17T00:38:22.506451Z",
+      "finished_at": "2026-12-17T00:38:24.102968Z",
+      "error_code": null,
+      "summary": {
+        "candidate_count": 2,
+        "match_count": 0,
+        "not_match_count": 0,
+        "needs_review_count": 2,
+        "planning_mode": "model",
+        "review_action": "accept",
+        "decision_reason": "구직자 취업훈련 지원과 음식점 키오스크 지원이 각각 요청 목적에 부합합니다.",
+        "handoffs": [],
+        "research_limited": false,
+        "research_resolved": false,
+        "research_skips": []
+      }
+    },
+    {
+      "task_id": "a804f758-db3f-4237-a802-229675c7828f",
+      "node": "RESPONSE",
+      "status": "succeeded",
+      "started_at": "2026-12-17T00:38:24.103564Z",
+      "finished_at": "2026-12-17T00:38:25.853094Z",
+      "error_code": null,
+      "summary": {
+        "fallback_used": false,
+        "model_usage": [
+          {
+            "role": "answer",
+            "model": "gpt-6-luna",
+            "calls": 1,
+            "input_tokens": 183,
+            "output_tokens": 129,
+            "cached_input_tokens": 0,
+            "cache_hits": 0,
+            "failures": 0,
+            "elapsed_ms": 1750
+          },
+          {
+            "role": "specialist:bizinfo",
+            "model": "gpt-6-luna",
+            "calls": 1,
+            "input_tokens": 344,
+            "output_tokens": 92,
+            "cached_input_tokens": 0,
+            "cache_hits": 0,
+            "failures": 0,
+            "elapsed_ms": 1625
+          },
+          {
+            "role": "specialist:gov24",
+            "model": "gpt-6-luna",
+            "calls": 1,
+            "input_tokens": 357,
+            "output_tokens": 151,
+            "cached_input_tokens": 0,
+            "cache_hits": 0,
+            "failures": 0,
+            "elapsed_ms": 2000
+          },
+          {
+            "role": "supervisor",
+            "model": "gpt-6-luna",
+            "calls": 1,
+            "input_tokens": 465,
+            "output_tokens": 105,
+            "cached_input_tokens": 0,
+            "cache_hits": 0,
+            "failures": 0,
+            "elapsed_ms": 1640
+          },
+          {
+            "role": "verifier",
+            "model": "gpt-6-luna",
+            "calls": 1,
+            "input_tokens": 1038,
+            "output_tokens": 96,
+            "cached_input_tokens": 0,
+            "cache_hits": 0,
+            "failures": 0,
+            "elapsed_ms": 1594
+          }
+        ],
+        "answer_skipped": false
+      }
+    }
+  ],
+  "model_usage": [
+    {
+      "role": "answer",
+      "model": "gpt-6-luna",
+      "calls": 1,
+      "input_tokens": 183,
+      "output_tokens": 129,
+      "cached_input_tokens": 0,
+      "cache_hits": 0,
+      "failures": 0,
+      "elapsed_ms": 1750
+    },
+    {
+      "role": "specialist:bizinfo",
+      "model": "gpt-6-luna",
+      "calls": 1,
+      "input_tokens": 344,
+      "output_tokens": 92,
+      "cached_input_tokens": 0,
+      "cache_hits": 0,
+      "failures": 0,
+      "elapsed_ms": 1625
+    },
+    {
+      "role": "specialist:gov24",
+      "model": "gpt-6-luna",
+      "calls": 1,
+      "input_tokens": 357,
+      "output_tokens": 151,
+      "cached_input_tokens": 0,
+      "cache_hits": 0,
+      "failures": 0,
+      "elapsed_ms": 2000
+    },
+    {
+      "role": "supervisor",
+      "model": "gpt-6-luna",
+      "calls": 1,
+      "input_tokens": 465,
+      "output_tokens": 105,
+      "cached_input_tokens": 0,
+      "cache_hits": 0,
+      "failures": 0,
+      "elapsed_ms": 1640
+    },
+    {
+      "role": "verifier",
+      "model": "gpt-6-luna",
+      "calls": 1,
+      "input_tokens": 1038,
+      "output_tokens": 96,
+      "cached_input_tokens": 0,
+      "cache_hits": 0,
+      "failures": 0,
+      "elapsed_ms": 1594
+    }
+  ],
+  "credential_leaked": false,
+  "catalog_calls": [
+    {
+      "source": "gov24",
+      "query": "구직자 취업 지원"
+    },
+    {
+      "source": "gov24",
+      "query": "구직자 취업 지원"
+    },
+    {
+      "source": "bizinfo",
+      "query": "키오스크"
+    }
+  ],
+  "candidate_count": 2,
+  "passed": true
+}
