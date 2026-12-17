@@ -614,6 +614,8 @@ export default function App() {
                     onCategory={onCategory}
                     onDetail={setDetailId}
                     stats={notices.source === 'api' ? notices.totals : null}
+                    benefitSource={notices.source}
+                    benefitsLoading={notices.loading}
                   >
                     {homeItems.map(renderCard)}
                   </HomePage>

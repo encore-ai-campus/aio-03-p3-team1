@@ -1,5 +1,6 @@
 import Icon from '../../shared/Icon.jsx'
 import { brand } from '../../shared/Brand.jsx'
+import { isDemoMode } from '../../shared/config.js'
 
 // 상담이 실제로 거치는 단계(기존 상담 흐름)를 설명하는 예시. 실시간 상태가 아니다.
 const processSteps = [
@@ -16,6 +17,8 @@ export default function HomePage({
   onCategory,
   onDetail,
   stats,
+  benefitSource = 'demo',
+  benefitsLoading = false,
 }) {
   return (
     <div className="view active" id="view-home">
@@ -543,8 +546,8 @@ export default function HomePage({
               </h2>
             </div>
             <p>
-              찾는 것에서 끝나지 않도록, 조건과 자료의 상태까지 구분해 안내하는
-              서비스를 준비하고 있어요.
+              찾는 것에서 끝나지 않도록, 공고의 조건과 자료의 상태까지 구분해
+              안내해요.
             </p>
           </div>
           <div className="feature-grid">
@@ -607,8 +610,13 @@ export default function HomePage({
           {children}
         </div>
         <p className="section-footnote">
-          화면 구성을 위한 예시 공고입니다. 실제 혜택, 지원 금액 또는 모집
-          일정이 아닙니다.
+          {benefitSource === 'api'
+            ? '정부24·기업마당에서 수집한 실제 공고예요. 지원 내용과 신청 기한은 공고 원문에서 확인해 주세요.'
+            : isDemoMode
+              ? '화면 구성을 위한 예시 공고입니다. 실제 혜택, 지원 금액 또는 모집 일정이 아닙니다.'
+              : benefitsLoading
+                ? '실제 공고를 불러오는 동안 예시 공고를 보여드려요. 표시된 지원 내용과 일정은 예시입니다.'
+                : '실제 공고를 불러오지 못해 예시 공고를 보여드려요. 표시된 지원 내용과 일정은 예시입니다.'}
         </p>
       </section>
       <section className="container faq-section" id="faq">
@@ -642,25 +650,26 @@ export default function HomePage({
             <details>
               <summary>조건이 일치하면 지원을 받을 수 있나요?</summary>
               <p>
-                화면의 조건 일치는 입력 정보와 예시 규칙을 대조한 결과예요. 실제
-                지원 대상 선정이나 지급을 뜻하지 않으며, 신청 전 공고 원문과
-                기관의 세부 요건을 확인해야 해요.
+                {isDemoMode
+                  ? '화면의 조건 일치는 입력 정보와 예시 규칙을 대조한 결과예요. 실제 지원 대상 선정이나 지급을 뜻하지 않아요.'
+                  : '화면의 조건 일치는 입력한 정보와 수집한 공고의 지원 요건을 비교한 결과예요. 최종 지원 대상 선정과 지급은 해당 기관이 결정해요.'}
+                {' '}신청 전 공고 원문과 기관의 세부 요건을 확인해 주세요.
               </p>
             </details>
             <details>
               <summary>여기서 바로 신청할 수 있나요?</summary>
               <p>
-                이 HTML은 서비스의 디자인과 이용 흐름을 체험하는 시안입니다.
-                저장과 서류 체크는 브라우저에서 동작하지만, 기관에 신청이
-                접수되거나 실제 API가 호출되지는 않아요.
+                {isDemoMode
+                  ? '데모 모드는 예시 데이터로 이용 흐름을 체험하는 화면이에요. 저장과 서류 체크는 브라우저에서 동작하며, 실제 기관 조회나 신청 접수는 이루어지지 않아요.'
+                  : '줍줍에서는 혜택을 찾고 필요한 서류와 일정을 준비할 수 있어요. 실제 신청은 공고 원문에서 신청 방법을 확인한 뒤 각 기관의 안내에 따라 진행해 주세요.'}
               </p>
             </details>
             <details>
               <summary>저장한 혜택은 어디에서 볼 수 있나요?</summary>
               <p>
-                상단 ‘나의 혜택’에서 저장 목록과 신청 준비 일정을 볼 수 있어요.
-                이 브라우저의 저장소에 예시 항목과 체크 상태를 보관하며, 다른
-                기기와 자동으로 동기화되지는 않아요.
+                {isDemoMode
+                  ? '‘저장한 혜택’과 ‘신청 준비 일정’에서 볼 수 있어요. 예시 항목과 체크 상태는 이 브라우저에만 저장되며 다른 기기와 공유되지 않아요.'
+                  : '로그인한 계정의 ‘저장한 혜택’과 ‘신청 준비 일정’에서 볼 수 있어요. 저장한 혜택·일정·서류 체크 상태는 계정에 보관되어, 같은 계정으로 로그인하면 다른 기기에서도 이어서 확인할 수 있어요.'}
               </p>
             </details>
           </div>
