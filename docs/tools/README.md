@@ -12,9 +12,9 @@ uv sync --locked
 uv run --locked python -m unittest discover -s tests
 ```
 
-## 선택적 실제 통합 시험
+## 실제 DB·LLM 통합 테스트
 
-`backend/.env`에 유효한 `DATABASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`을 설정한다. 실제 DB 시험의 하이브리드 검색에는 기존 `notice_embeddings`가 필요하다. 실제 데이터 원본은 공개 공고이며 사용자 조건은 합성 예시다. 대화 API 시험은 인증과 대화 저장을 메모리 fixture로 격리한다. 실제 사용자 로그인·대화 영구 저장을 검증하는 도구는 아니다.
+`backend/.env`에 유효한 `DATABASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`을 설정한다. 실제 DB 시험의 하이브리드 검색에는 기존 `notice_embeddings`가 필요하다. 실제 데이터 원본은 공개 공고이며 사용자 조건은 합성 예시다. 대화 API 시험에서는 인증과 대화 저장을 테스트용 메모리 구현으로 대체한다. 실제 사용자 로그인·대화 영구 저장을 검증하는 도구는 아니다.
 
 실제 OpenAI 호출 비용이 발생하므로 `--run-live`를 명시해야 실행된다. 결과는 기본 OS 임시 폴더에 저장하고 경로를 출력한다. `--output-dir`로 다른 출력 폴더를 지정할 수 있다. 기존 제출 증거 파일을 덮어쓰지 않는 별도 폴더를 사용한다.
 

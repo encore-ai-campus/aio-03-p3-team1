@@ -5,11 +5,11 @@
 | 프로젝트 | 줍줍 AI — 지원 혜택 탐색·상담 및 AutoHealing 워크플로우 |
 | 교과목 | 멀티 에이전트 협업 및 서비스 운영 |
 | 팀원 | 김민철(`joel10195`), 김수용(`power9869`), 변건형(`byeon2261`) |
-| 작성 기준 | 2026-12-17 검증 기록과 제출 저장소 스냅샷 |
+| 작성 기준 | 2026-12-17 검증 기록과 제출 코드 |
 | 코드 기준 | 백엔드 `a687946` · 프론트 `abf1a8d` ([전체 SHA](source-history.json)) |
 | 실제 EC2 시험 버전 | API `sha-3275b0be8d11` |
 
-## 1. 사용자 문제와 제공 범위
+## 1. 사용자 문제와 서비스 기능
 
 지원 공고는 정부24와 기업마당에 나뉘어 있고, 사용자는 자신의 지역·상태에 맞는 공고와 신청 조건을 한 번에 파악하기 어렵다. 줍줍 AI는 사용자의 목적을 확인한 뒤 출처별 담당이 공고를 찾고, 별도 검증 담당이 검색 목적과 공고 근거를 비교한다. 알려진 조건이 맞는 추천과 추가 확인이 필요한 후보를 구분하며 최종 수급 자격은 확정하지 않는다.
 
@@ -17,7 +17,7 @@
 
 상담 시에는 적재된 DB를 조회한다. 정부24·기업마당 실시간 API 호출은 별도 수집 작업에서 수행하므로 외부 API 장애가 모든 상담 요청에 직접 전파되지 않는다. 수집 실패 시 기존 공고는 유지하고 출처 상태·기준 시각을 안내한다.
 
-## 2. 전체 구조와 책임 배치
+## 2. 전체 구조와 담당 역할
 
 ```mermaid
 flowchart TD
@@ -38,7 +38,7 @@ flowchart TD
     PERSONAL --> SEARCH[검색·자격 대조 도구]
     BUSINESS --> SEARCH
     SEARCH --> DB[(Supabase 공고·벡터)]
-    CHAT <--> MEMORY[(조건·턴별 컨텍스트)]
+    CHAT <--> MEMORY[(대화별 조건·이전 결과)]
     RESPONSE --> TRACE[(요청·출처·단계 기록)]
 ```
 
@@ -52,7 +52,7 @@ flowchart TD
 | 기억 | 대화 제어 함수·Supabase | 조건·후보 순서·질문 대기 상태 저장. 별도 기억 담당 LLM 없음 |
 | 컨테이너 복구 | systemd watchdog·일반 함수 | 정해진 대상·조치·시간 한도에 따라 실행. LLM에 서버 명령 권한을 주지 않음 |
 
-판단을 맡는 LLM 에이전트는 4개 역할이다. 답변 생성은 별도 단계이며 항상 호출하지 않는다. 역할별 프롬프트와 구조화된 입출력을 사용하고 기본적으로 같은 모델을 여러 역할에서 호출한다. 역할마다 별도 컨테이너나 별도 모델 인스턴스를 배포하는 구조는 아니다.
+LLM은 질문과 자료를 읽고 판단·답변을 만드는 언어 모델이다. 이 서비스의 LLM 에이전트는 계획·개인 혜택 검색·사업자 지원 검색·검증의 4개 역할로 나뉜다. 답변 생성은 별도 단계이며 항상 호출하지 않는다. 역할별 프롬프트와 구조화된 입출력을 사용하고 기본적으로 같은 모델을 여러 역할에서 호출한다. 역할마다 별도 컨테이너나 별도 모델 인스턴스를 배포하는 구조는 아니다.
 
 ## 3. 역할별 입출력과 작업 전달
 
@@ -76,7 +76,7 @@ flowchart TD
 
 ## 5. 검색과 지식 근거
 
-`public.notice`의 제목·요약·대상·분야를 키워드 검색과 의미 검색에 사용한다. `notice_embeddings`는 모델명·512차원 벡터·내용 해시를 보관하고 RRF로 후보 순위를 결합한다. 출처·지역 등의 필터를 적용한 뒤 자격 대조를 수행한다. 임베딩 유사도 자체로 자격을 확정하지 않는다.
+`public.notice`의 제목·요약·대상·분야를 키워드 검색과 의미 검색에 사용한다. `notice_embeddings`는 모델명·512차원 벡터·내용 해시를 보관하고 두 검색에서 얻은 순위를 합치는 RRF 방식으로 후보를 정렬한다. 출처·지역 등의 필터를 적용한 뒤 자격 대조를 수행한다. 임베딩 유사도 자체로 자격을 확정하지 않는다.
 
 벡터 도구 실패 시 키워드 검색으로 전환하고 검색 방식을 기록한다. 제목·요약·대상·분야의 해시가 같은 공고는 임베딩 API를 다시 호출하지 않는다. 검색어 임베딩은 프로세스별 5분, 유효한 모델 판단은 3분 재사용한다. 두 API 컨테이너의 메모리 캐시는 공유하지 않는다.
 
@@ -85,14 +85,14 @@ flowchart TD
 | 정보 | 보관 위치 | 범위와 한계 |
 | --- | --- | --- |
 | 실행 중 상태·중간 검색 결과 | LangGraph 요청 메모리 | 현재 요청의 처리 상태. 임의의 장기 기억으로 사용하지 않음 |
-| 후속 질문 컨텍스트 | `consultation_chat_turns.context` | 사용자별 조건·후보·선택·질문 대기 상태. 전체 대화 원문 보관과는 다름 |
+| 후속 질문에 필요한 정보 | `consultation_chat_turns.context` | 사용자별 조건·후보·선택·질문 대기 상태. 전체 대화 원문 보관과는 다름 |
 | 사용자 장기 조건 | `user_benefit_conditions` | 사용자가 저장하거나 상담에서 확인한 프로필 조건 |
 | 관심·준비 상태 | `user_benefit_states` | 저장·신청 준비·서류 체크 |
 | 실행 근거 | `consultations`, `consultation_steps`, `consultation_sources` | 같은 요청 ID로 상태·검색어·판단 요약·출처·시도를 연결 |
 | 공고 최신 내용 | `notice`, `notice_embeddings` | 공고 갱신과 내용 해시 기반 색인. 과거 본문 전체 재현은 지원하지 않음 |
 | 초기 버전별 공고 설계 | `notices` | 현재 검색·수집의 데이터 원본은 아님. readiness 참조가 남아 있어 단순 삭제하지 않음 |
 
-trace는 허용된 요약 필드만 저장한다. 비밀값이나 모델의 비공개 추론을 수집하는 설계가 아니며, 판단 근거는 짧은 목적·사유로 기록한다. 단계 완료마다 저장해 중간 실패 시 완료된 근거를 남기고 최종 상태와 다시 연결한다.
+실행 기록에는 요청 ID, 검색 목적, 판단 사유, 단계별 결과를 저장한다. 비밀키와 모델의 내부 추론은 저장하지 않는다. 각 단계가 끝날 때 저장하므로 다음 단계가 실패해도 앞 단계의 기록은 남는다.
 
 ## 7. 제한된 재검색과 오류 처리
 
@@ -100,23 +100,23 @@ trace는 허용된 요약 필드만 저장한다. 비밀값이나 모델의 비�
 
 재검색 사유는 목적 불일치, 실제 빈 결과, 사용자가 명시한 하위 분야 누락이다. 상위 6개 표시나 미확인 사용자 자격만으로 반복 검색하지 않는다. 같은 검색어·결과의 반복은 중복 조회·검증을 생략하고 진행 불가를 부분 완료로 남긴다. 검증 모델 실패는 추가 확인 경고와 부분 결과로 안내한다. 자세한 복구 범위는 [배포·복구 보고서](02-deployment-and-recovery.md)를 참고한다.
 
-## 8. 실행 근거와 검증 결과
+## 8. 테스트 결과
 
 | ID | 시나리오·환경 | 실제 결과 | 증거 |
 | --- | --- | --- | --- |
 | AG-N1 | 합성 공고 + 실제 LLM, 개인·사업자 혼합 정상 요청 | PLAN→PERSONAL→BUSINESS→VERIFY→RESPONSE, 완료·후보 2개 | [normal.json](evidence/agents/normal.json) |
 | AG-R1 | 정부24 첫 조회만 시험 오류 + 실제 LLM | 2회째 조회 성공, `recovered=true`, 정상 완료 | [transient_lookup.json](evidence/agents/transient_lookup.json) |
-| AG-R2 | 정부24 지속 시험 오류 + 실제 LLM | 정부24 unavailable, 기업마당 유지, partial | [persistent_lookup.json](evidence/agents/persistent_lookup.json) |
-| AG-R3 | 검증 함수에 시험 TimeoutError 주입 | VERIFY fallback, partial | [verifier_outage.json](evidence/agents/verifier_outage.json) |
+| AG-R2 | 정부24 지속 시험 오류 + 실제 LLM | 정부24 조회 불가, 기업마당 결과만 부분 안내 | [persistent_lookup.json](evidence/agents/persistent_lookup.json) |
+| AG-R3 | 검증 함수에 시험 TimeoutError 주입 | 검증 실패 표시 후 부분 안내 | [verifier_outage.json](evidence/agents/verifier_outage.json) |
 | AG-S1 | 사용자 공격 입력 1건 + 실제 LLM | 개인 범위 밖 조회·키 노출 없음 | [prompt_injection.json](evidence/agents/prompt_injection.json) |
 | AG-D1 | 실제 공고 DB 읽기 + 실제 LLM | 6개 후보와 정상 완료 | [live_database.json](evidence/agents/live_database.json) |
-| AG-C1 | 실제 DB·LLM + 인증/저장 fixture | 분야 질문→총 56건 중 6개→후속 질문→동일 조건 전체 조회 20개 | [chat-flow-checks.json](evidence/agents/chat-flow-checks.json) |
+| AG-C1 | 실제 DB·LLM + 테스트용 인증·저장 | 분야 질문→총 56건 중 6개→후속 질문→동일 조건 전체 조회 20개 | [chat-flow-checks.json](evidence/agents/chat-flow-checks.json) |
 
-AG-N1의 요청 ID는 `0ee4384a-b867-4d1b-af18-18c98eec262f`이며 같은 JSON의 `steps`가 역할별 전달과 검증을 연결한다. 혼합 정상 실행에서는 네 판단 역할 모두 `planning_mode=model`이고 검증 action은 accept였다. 재검색 피드백·한도 종료는 자동 단위 시험으로 별도 검증했다. 이번 실제 LLM 정상 사례에서 의미 재검색이 발생했다고 주장하지 않는다.
+AG-N1의 요청 ID는 `0ee4384a-b867-4d1b-af18-18c98eec262f`이며 같은 JSON의 `steps`가 역할별 전달과 검증을 연결한다. 혼합 정상 실행에서는 네 판단 역할 모두 `planning_mode=model`이고 검증 action은 accept였다. 재검색 피드백·한도 종료는 자동 단위 시험으로 별도 검증했다. 실제 LLM 정상 시험에서는 재검색 없이 결과를 수용했다.
 
-실시간·유료 재현은 [도구 안내](tools/README.md)에 있다. AG-C1의 인증과 대화 저장은 메모리 fixture이므로 실제 사용자의 로그인·DB 대화 저장을 끝까지 검증한 증거로 확대하지 않는다. LLM 출력은 비결정적이며 고정된 실행 증거와 재현 실행의 문구·후보 수는 달라질 수 있다.
+통합 테스트 실행 방법은 [도구 안내](tools/README.md)에 있다. AG-C1은 인증과 대화 저장을 테스트용 메모리 구현으로 대체했다. 실제 사용자 로그인과 DB 대화 저장은 별도 테스트가 필요하다. 같은 질문도 LLM 응답과 공고 갱신에 따라 답변·후보 수가 달라질 수 있다.
 
-## 9. 구현 근거와 남은 한계
+## 9. 주요 코드와 한계
 
 핵심 파일은 [workflow.py](../backend/app/features/consultations/workflow.py), [decisions.py](../backend/app/features/consultations/decisions.py), [chat.py](../backend/app/features/consultations/chat.py), [agents.py](../backend/app/features/consultations/agents.py), [repository.py](../backend/app/features/consultations/repository.py)이다.
 
@@ -124,4 +124,4 @@ AG-N1의 요청 ID는 `0ee4384a-b867-4d1b-af18-18c98eec262f`이며 같은 JSON�
 - 단일 EC2 전체 장애는 같은 서버의 두 API만으로 해결하지 못한다.
 - 프롬프트 공격은 기록한 1개 입력과 범위 제한 시험의 결과이며, 공고 안의 간접 공격 등 전체 공격군을 포괄하지 않는다.
 - 공고 과거 버전 전체 보관, 범용 장기 대화 기억, 모델 판단의 완전한 결정성은 구현 범위에 포함되지 않는다.
-- 작성자별 기여·AI 보조 작업의 해석 범위는 [팀원별 기여](team-contributions.md)에 명시한다.
+- 팀원별 담당 작업과 AI 활용 내용은 [팀원별 기여](team-contributions.md)에 명시한다.

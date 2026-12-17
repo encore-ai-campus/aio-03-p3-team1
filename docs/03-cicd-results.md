@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 작성일 | 2026-12-17 |
-| 배포 담당 | 김수용 (`power9869`, 사용자 확인) |
+| 배포 담당 | 김수용 (`power9869`) |
 | 실제 실행 위치 | 기존 프론트·백엔드 운영 저장소의 GitHub Actions |
 | 제출 저장소 | 코드·이력·증거 보관용. Actions 비활성화·Secrets 미이전 |
 | 실제 통합 배포 근거 | 백엔드 `3275b0b`, 실행 `49946038906` |
@@ -60,7 +60,7 @@ flowchart TD
 | 배포 결과 | test·deploy·notify 모두 success |
 | 실제 알림 | `release_verified`, `api CI/CD: test=success deploy=success` 메일 수신 |
 
-[선별한 원본 로그](evidence/cicd/ci-native-linux-and-image.json)는 시험 건수와 Docker push digest를 보존한다. [배포·상태 확인 결과](evidence/data-refresh/schedule-fix-evidence.json)의 `ci_deploy`와 `production_http`, [메일 전사](evidence/notifications/sns-email-receipt-evidence.json)를 같은 커밋으로 연결할 수 있다. ECR 태그는 변경 가능한 이름일 수 있으므로 digest도 기록했고, 이번 검증에서 서명·공급망 증명까지 수행한 것은 아니다.
+[선별한 원본 로그](evidence/cicd/ci-native-linux-and-image.json)는 시험 건수와 Docker push digest를 보존한다. [배포·상태 확인 결과](evidence/data-refresh/schedule-fix-evidence.json)의 `ci_deploy`와 `production_http`, [메일 수신 기록](evidence/notifications/sns-email-receipt-evidence.json)를 같은 커밋으로 연결할 수 있다. 이미지를 구별할 수 있도록 태그와 내용 해시(digest)를 함께 기록했다. 이미지 서명은 이번 시험에 포함하지 않았다.
 
 프론트 `abf1a8d`의 실행 [49685004734](https://github.com/joel10195/aio-03-p3-1team-frontend/actions/runs/49685004734)도 시험·배포·알림 성공이다. 당시 프론트 시험은 11건 모두 통과했고 공개 `/version`에서 `sha-abf1a8dd7c8f`를 확인했다. [실행 요약](evidence/cicd/ci-and-service-checks.json)에 기록했다.
 
@@ -86,12 +86,12 @@ PR은 원래 배포 대상이 아니므로 이 기록은 PR 실패 경로를 실
 
 | 범위 | 검사 자료·기준 | 결과·한계 |
 | --- | --- | --- |
-| 인증·사용자 분리 | API 테스트의 토큰 fixture·사용자 소유권 검증 | 자동 시험 통과. 실제 브라우저 계정 전체 흐름과 동일시하지 않음 |
+| 인증·사용자 분리 | 테스트용 토큰·사용자별 데이터 접근 검사 | 자동 시험 통과. 실제 브라우저 로그인부터 저장까지의 전체 흐름은 미시험 |
 | 대화 | 주제 확인·누락 조건·모호 지역·후속 질문·전체 건수·모두 보기 | 자동 시험 및 실제 DB/LLM 대화 흐름 통과 |
 | 에이전트 협업 | 출처별 역할·검증 피드백·재검색 한도·범위 검증 | 자동 시험 통과. 실제 LLM 정상 실행에서 네 역할 model 판단 확인 |
 | 검색 | 지역·분야·대상 조건, 키워드/벡터 결합, 키워드 폴백 | 자동 시험·실제 공고 읽기 확인. 모든 공고의 추천 품질을 수작업 평가한 것은 아님 |
-| 수집·색인 | 출처별 트랜잭션, 페이지 한도, 오류·partial, 해시, 잔여 건수 | 자동 시험과 실제 수집 성공. 원문 전부 과거 버전 보관은 없음 |
-| 배포·복구 | FakeServer·임시 파일로 재시작·rollback·한도·state | 자동 시험 통과, 실제 단일 API 복구 별도 확인 |
+| 수집·색인 | 출처별 트랜잭션, 페이지 한도, 오류·부분 완료, 해시, 잔여 건수 | 자동 시험과 실제 수집 성공. 원문 전부 과거 버전 보관은 없음 |
+| 배포·복구 | 가상 서버(FakeServer)·임시 파일로 재시작·롤백·횟수 제한·기록 유지 | 자동 시험 통과, 실제 단일 API 복구 별도 확인 |
 | 예약 보완 | 한국시간 경계·오늘 성공 판정·지연 후 보완·중복 방지·메타데이터 오류 | 새 자동 시험 14개 통과. 실제 예약 반복 안정성 미확인 |
 | 프론트 소득 | 넓은 구간을 세부 코드로 임의 확정하지 않음·저장/재접속·기존 코드 정리 | Node 시험 11개 통과. 전체 화면 E2E 커버리지는 아님 |
 
@@ -126,9 +126,9 @@ flowchart TD
     G -->|조회 오류| FAIL[확인 실패·알림 / 임의 재수집 안 함]
 ```
 
-[daily-refresh.yml](../backend/.github/workflows/daily-refresh.yml), [완료 여부 판정](../backend/ci/daily_refresh_gate.py), [수집·색인](../backend/app/features/collection/refresh.py)이 구현 파일이다. gate만 GitHub metadata 읽기 권한을 받고 실제 서비스 키는 수집 단계에만 주입한다. 수집은 GitHub Secrets로 직접 DB·기관·OpenAI에 연결하며 EC2를 거치지 않는다. SNS 알림 job만 기존 AWS OIDC 권한을 사용한다.
+[daily-refresh.yml](../backend/.github/workflows/daily-refresh.yml), [완료 여부 판정](../backend/ci/daily_refresh_gate.py), [수집·색인](../backend/app/features/collection/refresh.py)이 구현 파일이다. 완료 여부 확인 단계(gate)는 GitHub 실행 기록을 읽고, 실제 API·DB 키는 수집 단계에서만 사용한다. 수집은 GitHub Secrets로 직접 DB·기관·OpenAI에 연결하며 EC2를 거치지 않는다. SNS 알림 job만 기존 AWS OIDC 권한을 사용한다.
 
-GitHub workflow concurrency와 DB lock을 유지한다. 완료 판정은 전체 workflow가 아니라 `refresh` job의 성공을 확인하므로 알림만 실패한 경우 수집을 중복 수행하지 않는다. partial·실패·시간 초과는 성공으로 세지 않는다. metadata 조회 실패는 실패로 알리고 임의로 실행하지 않는다. 실제 수집 성공 1회 뒤 남은 시간 확인은 외부 API·임베딩 없이 건너뛴다. 단, 확인 job의 GitHub 실행 시간은 사용한다.
+GitHub 동시 실행 제한과 DB 잠금으로 중복 수집을 막는다. 완료 판정은 전체 workflow가 아니라 `refresh` job의 성공을 확인하므로 알림만 실패한 경우 수집을 중복 수행하지 않는다. 부분 완료·실패·시간 초과는 성공으로 세지 않는다. 실행 기록 조회 실패는 실패로 알리고 임의로 실행하지 않는다. 실제 수집 성공 1회 뒤 남은 시간 확인은 외부 API·임베딩 없이 건너뛴다. 단, 확인 job의 GitHub 실행 시간은 사용한다.
 
 | 실제 확인 | 결과 |
 | --- | --- |
@@ -138,7 +138,7 @@ GitHub workflow concurrency와 DB lock을 유지한다. 완료 판정은 전체 
 | 10:15 임시 예약 시험 | 10:30까지 해당 실행 기록 없음. 시험 통과로 기록하지 않음 |
 | 원복 | `a687946`으로 한시적 cron·강제 예외 제거, 원격 파일이 시험 전과 같은 blob임을 확인 |
 
-이 배치는 배포 workflow와 별개다. 자동 예약이 시간대로 정상 생성되는지 반복 검증한 것은 아니며, GitHub의 예약 생성 자체가 지연·누락되면 시간별 보완도 지연될 수 있다. 외부 독립 스케줄러를 통한 정시성 보장은 이번 범위에 없다. 예약 이벤트 자체가 생성되지 않으면 notify도 시작하지 않으므로 미기동을 알리는 메일도 보장하지 않는다. 독립적인 배치 heartbeat·수집 지연 경보는 미구현이다.
+이 배치는 배포 workflow와 별개다. 자동 예약이 시간대로 정상 생성되는지 반복 검증한 것은 아니며, GitHub의 예약 생성 자체가 지연·누락되면 시간별 보완도 지연될 수 있다. 별도 스케줄러는 사용하지 않는다. GitHub에서 예약 실행을 시작하지 않으면 알림 작업도 실행되지 않는다. 따라서 수집이 시작되지 않은 상황을 감지하는 외부 감시·지연 알림은 추가 구현이 필요하다.
 
 ## 7. 알림·담당자·실행 증거
 
@@ -155,7 +155,7 @@ GitHub workflow concurrency와 DB lock을 유지한다. 완료 판정은 전체 
 
 ## 8. 제출·운영 분리와 재현
 
-제출 저장소는 Actions disabled, root workflow 0개, Secrets 미이전 상태로 유지한다. 기존 운영 저장소의 main과 예약을 제출 문서 작성 때문에 수정하지 않는다. 전체 원본 커밋 이력과 최신 snapshot 정보는 [source-history.json](source-history.json)에 있다.
+제출 저장소는 Actions를 비활성화했고 루트에 실행용 workflow가 없다. 비밀키도 옮기지 않았다. 운영 저장소의 코드·예약 설정은 그대로 유지했다. 원본 커밋과 제출 코드 버전은 [source-history.json](source-history.json)에 있다.
 
 ```bash
 # backend/ — Linux 또는 WSL
