@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210" role="img" aria-label="키오스크 일러스트">
+<rect width="400" height="210" fill="#e3e6ed"/>
+<circle cx="331" cy="16" r="104" fill="#eff3fa" opacity=".38"/>
+<circle cx="46" cy="191" r="65" fill="#eff3fa" opacity=".4"/>
+<rect x="141" y="30" width="116" height="132" rx="10" fill="#70798c"/>
+<rect x="151" y="41" width="96" height="99" rx="5" fill="#eff3fa"/>
+<rect x="163" y="54" width="34" height="29" rx="5" fill="#9aa1ae"/>
+<rect x="203" y="54" width="31" height="29" rx="5" fill="#e3e6ed"/>
+<rect x="163" y="91" width="71" height="8" rx="4" fill="#9aa1ae"/>
+<rect x="163" y="106" width="49" height="5" rx="2.5" fill="#9aa1ae" opacity=".5"/>
+<rect x="172" y="120" width="53" height="10" rx="5" fill="#9aa1ae"/>
+<path d="M189 162v16h-27v8h75v-8h-27v-16" fill="#70798c"/>
+<path d="m281 89 10 10 21-24" stroke="#70798c" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

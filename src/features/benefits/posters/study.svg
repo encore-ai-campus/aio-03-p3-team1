@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210" role="img" aria-label="책 일러스트">
+<rect width="400" height="210" fill="#dfe5f0"/>
+<circle cx="331" cy="16" r="104" fill="#ebf0fa" opacity=".38"/>
+<circle cx="46" cy="191" r="65" fill="#ebf0fa" opacity=".4"/>
+<path d="M94 62c34-16 73-9 106 11 33-20 72-27 106-11v105c-34-16-73-9-106 11-33-20-72-27-106-11V62Z" fill="#ebf0fa" stroke="#5c6880" stroke-width="3"/>
+<path d="M200 73v105m-83-88c18-4 39 0 61 9m-61 10c18-4 39 0 61 9m-61 10c18-4 39 0 61 9m44-38c22-9 43-13 61-9m-61 28c22-9 43-13 61-9m-61 28c22-9 43-13 61-9" stroke="#7789ac" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="m284 45 11-21 11 21 23 9-23 9-11 20-11-20-22-9 22-9Z" fill="#7789ac"/>
+</svg>
