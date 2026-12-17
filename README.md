@@ -221,7 +221,7 @@ docs/
   ├─ evidence/         유형별 검증 기록
   ├─ tools/            통합 테스트 실행 도구
   └─ source-history.json  원본 커밋·버전 정보
-.github/README.md      제출 저장소의 Actions 정책
+.github/actions-policy.md      제출 저장소의 Actions 정책
 ```
 
 프로젝트별 실행 설명은 [백엔드 README](backend/README.md)와 [프론트 README](frontend/README.md)에 있습니다. 프론트 README에는 초기 데모 설명도 남아 있으므로 현재 구현·테스트 범위는 제출 보고서를 기준으로 확인하세요.
