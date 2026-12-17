@@ -42,6 +42,59 @@
 
 최종 신청 자격은 각 기관의 공고 원문에서 확인해야 합니다.
 
+## 실제 사용 화면과 입력 예시
+
+배포된 서비스에서 시연 계정으로 실행한 화면입니다. 아래 건수는 2026-12-17 촬영 당시의 결과이며, 저장된 조건·공고 갱신·검색 판단에 따라 달라질 수 있습니다.
+
+<details>
+<summary>서비스 홈 화면</summary>
+
+![줍줍 AI 실제 서비스 홈 화면](docs/assets/screenshots/home.png)
+
+</details>
+
+### 공고 추천
+
+입력 예시:
+
+> 29살 서울 관악구 구직자예요. 취업 훈련 지원을 찾고 있어요.
+
+이 실행에서는 전체 52건을 찾고, 기본 조건이 맞는 추천 10건과 추가 확인 후보 42건을 구분했습니다. 상담에는 6개 공고를 먼저 보여줍니다.
+
+<p align="center">
+  <img src="docs/assets/screenshots/consultation-results.png" alt="실제 상담 결과: 추천 10건과 추가 확인 후보 42건 중 6개 먼저 표시" width="680" />
+</p>
+
+<details>
+<summary>전체 건수와 모두 보기 버튼</summary>
+
+![추천·추가 확인 후보·전체 52건 모두 보기 버튼](docs/assets/screenshots/consultation-show-all.png)
+
+</details>
+
+### 이전 공고에 이어서 질문
+
+입력 예시:
+
+> 첫 번째 공고는 어떻게 신청하나요?
+
+앞서 추천한 공고를 기억해 신청 방법과 공고 원문 링크를 안내합니다.
+
+<details>
+<summary>실제 후속 질문·답변 화면</summary>
+
+![첫 번째 공고의 신청 방법을 묻고 원문 링크를 안내받은 화면](docs/assets/screenshots/consultation-followup.png)
+
+</details>
+
+### 같은 조건으로 전체 공고 탐색
+
+‘검색 후보 52건 모두 보기’를 누르면 상담에서 확인한 조건을 그대로 적용해 탐색 화면으로 이동합니다. 촬영 당시 전체 52건 중 첫 페이지에 20개 공고를 불러왔습니다.
+
+![상담 조건과 전체 52건을 유지한 실제 혜택 탐색 화면](docs/assets/screenshots/benefits-explore.png)
+
+화면 촬영 방법과 실행 내용은 [사용 화면 안내](docs/assets/screenshots/README.md)에 정리했습니다. 로그인 정보는 공개 자료에 포함하지 않았습니다.
+
 ## 멀티 에이전트 구조
 
 ```mermaid
