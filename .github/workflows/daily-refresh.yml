@@ -4,8 +4,6 @@ on:
   schedule:
     # 매시간 확인하되 한국시간 04:17 이후 오늘 성공 기록이 없을 때만 실제 수집한다.
     - cron: '17 * * * *'
-    # Temporary one-date actual schedule probe; removed after verification.
-    - cron: '15 1 * * *'
   workflow_dispatch:
     inputs:
       force:
@@ -39,18 +37,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           FORCE_REFRESH: ${{ inputs.force || false }}
           PYTHONUTF8: "1"
-          EVENT_SCHEDULE: ${{ github.event.schedule }}
-          PROBE_CRON: '15 1 * * *'
-          PROBE_DAY: '2026-12-17'
-          PROBE_EXPIRES_AT: '1797471000'
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$EVENT_SCHEDULE" = "$PROBE_CRON" ] && [ "$(date -u +%F)" = "$PROBE_DAY" ] && [ "$(date -u +%s)" -le "$PROBE_EXPIRES_AT" ]; then
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
-            echo "reason=temporary_schedule_probe" >> "$GITHUB_OUTPUT"
-            echo '{"event":"schedule","should_run":true,"reason":"temporary_schedule_probe"}'
-          else
-            python ci/daily_refresh_gate.py
-          fi
+        run: python ci/daily_refresh_gate.py
 
   refresh:
     needs: gate
