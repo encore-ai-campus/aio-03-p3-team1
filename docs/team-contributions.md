@@ -45,4 +45,4 @@
 
 AI 코딩 도구는 구현·수정·시험 실행·문서 초안 정리에 사용했다. 역할별 판단은 프로젝트의 LLM 에이전트이며, 개발 보조 AI와 운영 watchdog는 서로 다른 책임이다. 실제 EC2 장애 주입·상태 재검증은 사용자가 수행했고, 제공한 터미널 출력·메일 캡처를 증거로 정리했다. Git 작성자 수치만으로 사람의 직접 작성량과 AI 생성량을 분리할 수 없다. 보고서의 사실 판단은 코드·실행 기록을 근거로 하며, 시험하지 않은 범위는 미확인으로 남긴다.
 
-전체 근거 목록은 [contribution-history.json](evidence/contribution-history.json)에 있다.
+전체 근거 목록은 [contribution-history.json](evidence/provenance/contribution-history.json)에 있다.

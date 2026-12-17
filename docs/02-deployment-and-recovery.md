@@ -89,19 +89,19 @@ sudo docker kill -s STOP jupjup-api-1-1
 
 | 시점(KST) | 관측·조치 | 근거 |
 | --- | --- | --- |
-| 10:38:19 | API 두 개 healthy·ready, watchdog active. 공용 요청 6건은 3:3 분산 | [시험 전](evidence/ec2-recovery-baseline.json) |
-| 10:40:25 이후 | 버전 확인 후 api-1에 STOP 주입. 6건 모두 api-2가 HTTP 200 응답 | [장애·서비스 유지](evidence/ec2-recovery-fault.json) |
-| 10:41:40 | watchdog `recovering`, 대상 api-1, 조치 restart | [복구 로그](evidence/ec2-recovery-watchdog.txt) |
+| 10:38:19 | API 두 개 healthy·ready, watchdog active. 공용 요청 6건은 3:3 분산 | [시험 전](evidence/ec2-recovery/ec2-recovery-baseline.json) |
+| 10:40:25 이후 | 버전 확인 후 api-1에 STOP 주입. 6건 모두 api-2가 HTTP 200 응답 | [장애·서비스 유지](evidence/ec2-recovery/ec2-recovery-fault.json) |
+| 10:41:40 | watchdog `recovering`, 대상 api-1, 조치 restart | [복구 로그](evidence/ec2-recovery/ec2-recovery-watchdog.txt) |
 | 10:42:02 | watchdog `recovered`, action restart, 코드 보고 seconds=31 | 같은 로그 |
-| 10:44:01 | api-1 Up 2 minutes healthy, api-2 healthy. 공용 요청 6건이 다시 3:3 분산 | [복구 후 상태](evidence/ec2-recovery-postcheck.json) |
-| 최종 확인 시각 별도 미기록 | api-1의 `http://127.0.0.1:18001/health/ready` → ready, HTTP 200 | [직접 재검증](evidence/ec2-recovery-final-readiness.txt) |
-| 10:41·10:42 표시 | recovering·recovered 이메일 실제 수신 | [메일 전사](evidence/sns-email-receipt-evidence.json), 아래 캡처 |
+| 10:44:01 | api-1 Up 2 minutes healthy, api-2 healthy. 공용 요청 6건이 다시 3:3 분산 | [복구 후 상태](evidence/ec2-recovery/ec2-recovery-postcheck.json) |
+| 최종 확인 시각 별도 미기록 | api-1의 `http://127.0.0.1:18001/health/ready` → ready, HTTP 200 | [직접 재검증](evidence/ec2-recovery/ec2-recovery-final-readiness.txt) |
+| 10:41·10:42 표시 | recovering·recovered 이메일 실제 수신 | [메일 전사](evidence/notifications/sns-email-receipt-evidence.json), 아래 캡처 |
 
-자동 재시작 사이에 사용자가 수동 복구 명령을 실행한 기록은 없다. Ctrl+C는 로그 보기 종료다. 시험 결과는 **서비스 유지·자동 조치·직접 readiness 재검증 통과**다. 전체 요약은 [ec2-recovery-summary.json](evidence/ec2-recovery-summary.json)에 있다.
+자동 재시작 사이에 사용자가 수동 복구 명령을 실행한 기록은 없다. Ctrl+C는 로그 보기 종료다. 시험 결과는 **서비스 유지·자동 조치·직접 readiness 재검증 통과**다. 전체 요약은 [ec2-recovery-summary.json](evidence/ec2-recovery/ec2-recovery-summary.json)에 있다.
 
 `31초`는 watchdog가 보고한 조치 시간이다. 이벤트 시각 차이와 측정 시작 범위가 달라 원시값을 그대로 보존했으며, 정확한 장애 주입 순간부터 전체 장애 시간이 31초였다고 계산하지 않는다. 장애 중 확인한 6건은 모두 200이었고 전체 기간 모든 요청의 무오류를 측정한 것은 아니다.
 
-![장애 감지·복구·배포·수집 결과 이메일 수신 목록](evidence/sns-inbox-receipt.png)
+![장애 감지·복구·배포·수집 결과 이메일 수신 목록](evidence/notifications/sns-inbox-receipt.png)
 
 사용자가 제공한 수신 목록 캡처다. 상세 메일의 수신 주소·SNS 해지 링크는 제출 자료에서 제외했다. 수신 사실과 로그의 이벤트·시각이 일치한다.
 
@@ -139,7 +139,7 @@ AG-R1~R3의 원문 상태·시도·trace는 [증거 목록](evidence/README.md)�
 
 10:15에 실제 시험 예약과 한시적 예외를 넣고 10:30까지 관찰했으나 해당 예약 실행 기록이 생성되지 않았다. `a687946`으로 임시 예약·예외를 제거했고 시험 전 workflow와 동일한 원격 blob을 확인했다. 가까운 시각 시험은 **제한 시간 내 자동 실행 미확인**으로 기록한다. 이를 일정 시각 기동 성공이나 반복 안정성 검증으로 바꾸어 표현하지 않는다.
 
-근거: [예약 보완·지연 실행](evidence/schedule-fix-evidence.json), [임시 시험·원복](evidence/live-schedule-probe-result.json). 정시성·반복 실행 안정성은 남은 운영 한계다.
+근거: [예약 보완·지연 실행](evidence/data-refresh/schedule-fix-evidence.json), [임시 시험·원복](evidence/data-refresh/live-schedule-probe-result.json). 정시성·반복 실행 안정성은 남은 운영 한계다.
 
 ## 8. 재현 순서와 운영 인계
 

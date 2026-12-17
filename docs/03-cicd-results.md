@@ -7,7 +7,7 @@
 | 실제 실행 위치 | 기존 프론트·백엔드 운영 저장소의 GitHub Actions |
 | 제출 저장소 | 코드·이력·증거 보관용. Actions 비활성화·Secrets 미이전 |
 | 실제 통합 배포 근거 | 백엔드 `3275b0b`, 실행 `49946038906` |
-| 최신 제출 백엔드 | `a687946`; `3275b0b`와 Git 트리 동일 ([동일성 근거](evidence/source-equivalence.json)) |
+| 최신 제출 백엔드 | `a687946`; `3275b0b`와 Git 트리 동일 ([동일성 근거](evidence/provenance/source-equivalence.json)) |
 
 ## 1. 변경부터 알림까지의 실행 흐름
 
@@ -60,9 +60,9 @@ flowchart TD
 | 배포 결과 | test·deploy·notify 모두 success |
 | 실제 알림 | `release_verified`, `api CI/CD: test=success deploy=success` 메일 수신 |
 
-[선별한 원본 로그](evidence/ci-native-linux-and-image.json)는 시험 건수와 Docker push digest를 보존한다. [배포·상태 확인 결과](evidence/schedule-fix-evidence.json)의 `ci_deploy`와 `production_http`, [메일 전사](evidence/sns-email-receipt-evidence.json)를 같은 커밋으로 연결할 수 있다. ECR 태그는 변경 가능한 이름일 수 있으므로 digest도 기록했고, 이번 검증에서 서명·공급망 증명까지 수행한 것은 아니다.
+[선별한 원본 로그](evidence/cicd/ci-native-linux-and-image.json)는 시험 건수와 Docker push digest를 보존한다. [배포·상태 확인 결과](evidence/data-refresh/schedule-fix-evidence.json)의 `ci_deploy`와 `production_http`, [메일 전사](evidence/notifications/sns-email-receipt-evidence.json)를 같은 커밋으로 연결할 수 있다. ECR 태그는 변경 가능한 이름일 수 있으므로 digest도 기록했고, 이번 검증에서 서명·공급망 증명까지 수행한 것은 아니다.
 
-프론트 `abf1a8d`의 실행 [49685004734](https://github.com/joel10195/aio-03-p3-1team-frontend/actions/runs/49685004734)도 시험·배포·알림 성공이다. 당시 프론트 시험은 11건 모두 통과했고 공개 `/version`에서 `sha-abf1a8dd7c8f`를 확인했다. [실행 요약](evidence/ci-and-service-checks.json)에 기록했다.
+프론트 `abf1a8d`의 실행 [49685004734](https://github.com/joel10195/aio-03-p3-1team-frontend/actions/runs/49685004734)도 시험·배포·알림 성공이다. 당시 프론트 시험은 11건 모두 통과했고 공개 `/version`에서 `sha-abf1a8dd7c8f`를 확인했다. [실행 요약](evidence/cicd/ci-and-service-checks.json)에 기록했다.
 
 운영 저장소는 비공개여서 위 링크에 접근 권한이 필요하다. 평가용 제출 저장소에는 필요한 로그 줄·JSON·이메일 수신 목록을 함께 보관해 링크 접근성의 한계를 보완했다.
 
@@ -76,7 +76,7 @@ flowchart TD
 | 시험 원복 | `a062e3c` / [49943437459](https://github.com/joel10195/aio-03-p3-1team-backend/actions/runs/49943437459) | test=success, PR이므로 deploy·notify=skipped |
 | 정리 | PR closed·merged=false, 시험 브랜치 삭제 | 운영 main에 실패 시험 미반영 |
 
-[실패 로그·job 상태](evidence/ci-and-service-checks.json), [정상화 결과](evidence/ci-positive.json), [PR 종료 상태](evidence/ci-pr-final.json)가 근거다. 실패 테스트 문구는 `Intentional failure for CI gate verification`이며 실패 건수가 정확히 1개였음을 확인했다.
+[실패 로그·job 상태](evidence/cicd/ci-and-service-checks.json), [정상화 결과](evidence/cicd/ci-positive.json), [PR 종료 상태](evidence/cicd/ci-pr-final.json)가 근거다. 실패 테스트 문구는 `Intentional failure for CI gate verification`이며 실패 건수가 정확히 1개였음을 확인했다.
 
 PR은 원래 배포 대상이 아니므로 이 기록은 PR 실패 경로를 실제 실행한 증거다. main의 배포 차단 의존 관계는 `deploy.needs: test`와 job 조건으로 확인했고, 운영 main에 일부러 실패 코드를 올리는 시험은 하지 않았다. 서버 사전 검사·실패 복원 정책은 모의 자동 시험으로 확인했다.
 
@@ -95,7 +95,7 @@ PR은 원래 배포 대상이 아니므로 이 기록은 PR 실패 경로를 실
 | 예약 보완 | 한국시간 경계·오늘 성공 판정·지연 후 보완·중복 방지·메타데이터 오류 | 새 자동 시험 14개 통과. 실제 예약 반복 안정성 미확인 |
 | 프론트 소득 | 넓은 구간을 세부 코드로 임의 확정하지 않음·저장/재접속·기존 코드 정리 | Node 시험 11개 통과. 전체 화면 E2E 커버리지는 아님 |
 
-기존 백엔드 209개 세부 이름은 [실행 로그](evidence/backend-209-tests.log)에, 최신 223개 Ubuntu 결과는 [같은 커밋의 로그](evidence/ci-native-linux-and-image.json)에 있다. Windows에서 Linux 전용 OS 호출을 대체한 로컬 결과와 실제 Ubuntu CI 결과를 구분했다.
+기존 백엔드 209개 세부 이름은 [실행 로그](evidence/cicd/backend-209-tests.log)에, 최신 223개 Ubuntu 결과는 [같은 커밋의 로그](evidence/cicd/ci-native-linux-and-image.json)에 있다. Windows에서 Linux 전용 OS 호출을 대체한 로컬 결과와 실제 Ubuntu CI 결과를 구분했다.
 
 실제 기관 API는 정부24·기업마당 각각 1건 조회·매핑을 확인했다. 상담 통합은 실제 공고 DB·실제 LLM을 사용하되 인증·대화 저장을 메모리에 격리했다. 모의 공고/오류는 장애 상태를 재현하는 데 사용했으며 실제 기관 장애로 표시하지 않았다. 데이터 출처·모델 사용량·요청 ID는 [증거 인덱스](evidence/README.md)에서 확인한다.
 
@@ -151,7 +151,7 @@ GitHub workflow concurrency와 DB lock을 유지한다. 완료 판정은 전체 
 
 1차 운영 담당은 김수용이며, 자동 범위를 벗어나면 이벤트·대상·버전·오류 코드·직전 조치를 보고 팀에 인계한다. 상세 수신자 주소는 제출하지 않는다. SNS 장애 시 다른 채널로 자동 전환하는 구성은 없다.
 
-![SNS 운영 알림의 실제 수신 목록](evidence/sns-inbox-receipt.png)
+![SNS 운영 알림의 실제 수신 목록](evidence/notifications/sns-inbox-receipt.png)
 
 ## 8. 제출·운영 분리와 재현
 
