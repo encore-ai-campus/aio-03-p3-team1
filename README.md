@@ -1,6 +1,6 @@
 # 줍줍 AI — 1팀 제출 저장소
 
-정부24·기업마당의 지원 공고를 검색하고, 사용자 조건을 대화로 확인해 혜택 후보와 추천 근거를 안내하는 서비스입니다. FastAPI·LangGraph 백엔드와 React·Vite 프론트엔드의 원본 Git 이력을 합친 **과제 제출용 저장소**입니다.
+정부24·기업마당의 지원 공고를 검색하고, 사용자 조건을 대화로 확인해 혜택 후보와 추천 근거를 안내하는 서비스입니다. FastAPI·LangGraph 백엔드와 React·Vite 프론트엔드의 원본 Git 이력을 합친 과제 제출용 저장소입니다.
 
 - 교과목: 멀티 에이전트 협업 및 서비스 운영
 - 프로젝트: 에러 자가 치유(AutoHealing) 워크플로우
@@ -90,9 +90,9 @@ docker build -t jupjup-web ./frontend
 
 ## 운영과 제출의 구분
 
-**이 제출 저장소에서는 GitHub Actions를 실행하지 않습니다.** 저장소 설정에서 Actions를 비활성화했으며 루트 `.github/workflows/`에도 실행 파일을 두지 않았습니다. workflow 구현 파일은 프로젝트 하위 폴더에 원본 그대로 보관합니다. Secrets·AWS OIDC 권한을 제출 저장소로 이전하지 않았습니다.
+이 제출 저장소에서는 GitHub Actions를 실행하지 않습니다. 저장소 설정에서 Actions를 비활성화했으며 루트 `.github/workflows/`에도 실행 파일을 두지 않았습니다. workflow 구현 파일은 프로젝트 하위 폴더에 원본 그대로 보관합니다. 운영 비밀키와 AWS 접근 권한은 제출 저장소로 옮기지 않았습니다.
 
-실제 배포는 기존 운영 저장소에서 수행합니다. 공고 수집은 매시간 17분 확인 후 한국시간 오전 4시 17분 이후 당일 성공 기록이 없을 때 실행하도록 구성했으며, 예약 지연과 근시각 시험의 미확인 결과는 보고서에 기록했습니다. 운영 실행 기록은 [백엔드 Actions](https://github.com/joel10195/aio-03-p3-1team-backend/actions)와 [프론트 Actions](https://github.com/joel10195/aio-03-p3-1team-frontend/actions)에 있습니다. 운영 저장소의 접근 권한이 필요한 링크입니다.
+실제 배포는 기존 운영 저장소에서 수행합니다. 공고 수집은 매시간 17분 확인 후 한국시간 오전 4시 17분 이후 당일 성공 기록이 없을 때 실행하도록 구성했으며, 예약 지연과 임시 예약 시험의 미확인 결과는 보고서에 기록했습니다. 운영 실행 기록은 [백엔드 Actions](https://github.com/joel10195/aio-03-p3-1team-backend/actions)와 [프론트 Actions](https://github.com/joel10195/aio-03-p3-1team-frontend/actions)에 있습니다. 운영 저장소의 접근 권한이 필요한 링크입니다.
 
 ## 원본 커밋 이력 보존
 
