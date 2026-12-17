@@ -87,11 +87,11 @@ docker build -t jupjup-web ./frontend
 
 ## 원본 커밋 이력 보존
 
-백엔드 main의 44개, 프론트 main의 75개 원본 커밋을 포함합니다. 기존 커밋을 squash하거나 filter-repo로 재작성하지 않고, 파일 이동 커밋과 공통 조상이 없는 이력의 merge commit을 추가했습니다. 원본 커밋 ID·작성자·메시지는 유지됩니다.
+백엔드 main의 45개, 프론트 main의 75개 원본 커밋을 포함합니다. 기존 커밋을 squash하거나 filter-repo로 재작성하지 않고, 파일 이동 커밋과 공통 조상이 없는 이력의 merge commit을 추가했습니다. 원본 커밋 ID·작성자·메시지는 유지됩니다.
 
 | 프로젝트 | 가져온 main 커밋 | 현재 경로 |
 | --- | --- | --- |
-| 백엔드 | `1c384e603a04459d7f6ab7c77ea8fac214a04a12` | `backend/` |
+| 백엔드 | `6d03678782800a7d5ff03708271e9cb8c897f1bd` | `backend/` |
 | 프론트 | `abf1a8dd7c8f445e4348cddffd62fc17b6112288` | `frontend/` |
 
 과거 원본 커밋을 열면 당시 파일은 원래 루트 경로에 있습니다. `backend/`·`frontend/` 경로는 통합 과정의 이동 커밋부터 적용됩니다. [원본 이력 정보](docs/source-history.json)에 가져온 Git 트리와 커밋 수를 기록했습니다.
@@ -99,7 +99,7 @@ docker build -t jupjup-web ./frontend
 다음 명령은 두 원본 이력이 현재 main의 조상으로 보존되었는지 확인합니다. 각각 종료 코드 0이면 포함된 것입니다.
 
 ```sh
-git merge-base --is-ancestor 1c384e603a04459d7f6ab7c77ea8fac214a04a12 main
+git merge-base --is-ancestor 6d03678782800a7d5ff03708271e9cb8c897f1bd main
 git merge-base --is-ancestor abf1a8dd7c8f445e4348cddffd62fc17b6112288 main
 git log --all --graph --oneline
 ```
