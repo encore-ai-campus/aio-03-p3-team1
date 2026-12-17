@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="title desc">
+  <title id="title">줍줍 AI — 대화로 찾는 나에게 맞는 지원 혜택</title>
+  <desc id="desc">정부24와 기업마당 공고를 네 역할의 에이전트가 검색하고 검증하는 서비스. 장애 감지, 제한된 복구, 결과 재검증을 구현한 프로젝트.</desc>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101d40"/><stop offset="1" stop-color="#223e76"/></linearGradient></defs>
+  <rect width="1200" height="340" rx="24" fill="url(#bg)"/>
+  <circle cx="1125" cy="25" r="155" fill="#67ddbf" opacity=".07"/>
+  <circle cx="1140" cy="330" r="185" fill="#7298ff" opacity=".09"/>
+  <g font-family="Pretendard, Noto Sans KR, Malgun Gothic, sans-serif">
+    <text x="54" y="60" fill="#94e6d1" font-size="15" letter-spacing="2">MULTI-AGENT · AUTOHEALING</text>
+    <text x="52" y="127" fill="#ffffff" font-size="54" font-weight="700">줍줍 AI</text>
+    <text x="55" y="171" fill="#e0e9fa" font-size="24">대화로 찾는 나에게 맞는 지원 혜택</text>
+    <text x="55" y="205" fill="#b6c9e8" font-size="16">정부24 · 기업마당 공고 검색부터 조건 확인, 후속 질문까지</text>
+    <rect x="54" y="250" width="1092" height="52" rx="12" fill="#ffffff" opacity=".06"/>
+    <text x="80" y="283" fill="#e0e9fa" font-size="17">에이전트 협업</text>
+    <text x="303" y="283" fill="#94e6d1" font-size="20">→</text>
+    <text x="370" y="283" fill="#e0e9fa" font-size="17">결과 검증</text>
+    <text x="555" y="283" fill="#94e6d1" font-size="20">→</text>
+    <text x="620" y="283" fill="#e0e9fa" font-size="17">장애 감지·복구</text>
+    <text x="850" y="283" fill="#94e6d1" font-size="20">→</text>
+    <text x="915" y="283" fill="#e0e9fa" font-size="17">재검증·알림</text>
+    <rect x="904" y="65" width="242" height="139" rx="18" fill="#ffffff" opacity=".06"/>
+    <text x="930" y="99" fill="#94e6d1" font-size="13" letter-spacing="1">PROJECT 03 / TEAM 01</text>
+    <text x="930" y="138" fill="#ffffff" font-size="22">4개 에이전트 역할</text>
+    <text x="930" y="174" fill="#c7d7ef" font-size="16">검색 · 검증 · 제한된 재검색</text>
+  </g>
+</svg>
