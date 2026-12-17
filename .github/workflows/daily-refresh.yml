@@ -2,9 +2,14 @@ name: 일일 공고 수집과 임베딩 갱신
 
 on:
   schedule:
-    # UTC 19:17 = 다음 날 한국시간 04:17. 정각의 예약 집중 시간을 피한다.
-    - cron: '17 19 * * *'
+    # 매시간 확인하되 한국시간 04:17 이후 오늘 성공 기록이 없을 때만 실제 수집한다.
+    - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: '오늘 이미 성공했어도 강제로 다시 수집'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,9 +19,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  refresh:
-    # 포크와 다른 브랜치에서는 운영 DB에 접근하지 않는다.
+  gate:
     if: github.repository == 'joel10195/aio-03-p3-1team-backend' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_run: ${{ steps.due.outputs.should_run }}
+      reason: ${{ steps.due.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 오늘 수집·임베딩 완료 여부 확인
+        id: due
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FORCE_REFRESH: ${{ inputs.force || false }}
+          PYTHONUTF8: "1"
+        run: python ci/daily_refresh_gate.py
+
+  refresh:
+    needs: gate
+    # 포크와 다른 브랜치에서는 운영 DB에 접근하지 않는다.
+    if: needs.gate.outputs.should_run == 'true' && github.repository == 'joel10195/aio-03-p3-1team-backend' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -39,8 +65,8 @@ jobs:
         run: uv run --locked --python 3.11 python -m app.features.collection.scheduled --report-file "$RUNNER_TEMP/daily-refresh.json"
 
   notify:
-    needs: refresh
-    if: always() && github.repository == 'joel10195/aio-03-p3-1team-backend' && github.ref == 'refs/heads/main'
+    needs: [gate, refresh]
+    if: always() && (needs.refresh.result != 'skipped' || needs.gate.result == 'failure') && github.repository == 'joel10195/aio-03-p3-1team-backend' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -53,9 +79,11 @@ jobs:
       - name: 기존 SNS 채널에 결과 알림
         env:
           RESULT: ${{ needs.refresh.result }}
+          GATE: ${{ needs.gate.result }}
           AWS_PAGER: ""
         run: |
           aws sns publish --topic-arn arn:aws:sns:ap-northeast-2:686255985190:jupjup-alerts \
             --subject "[jupjup] daily refresh: $RESULT" \
-            --message "공고 수집 및 임베딩 갱신: $RESULT
+            --message "일일 확인: $GATE
+          공고 수집 및 임베딩 갱신: $RESULT
           실행 기록: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
